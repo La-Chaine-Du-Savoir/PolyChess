@@ -1,0 +1,50 @@
+# === COMPILATION ET BINAIRES ===
+chess_game
+*.exe
+*.out
+*.app
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dll
+
+# === VS CODE ===
+.vscode/
+*.code-workspace
+
+# === CLION / JETBRAINS (CMake) ===
+.idea/
+cmake-build-*/
+CMakeCache.txt
+CMakeFiles/
+CMakeScripts/
+cmake_install.cmake
+
+# === VISUAL STUDIO (Windows - MSVC) ===
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.suo
+*.db
+*.opendb
+Debug/
+Release/
+x64/
+x86/
+
+
+# === XCODE (macOS) ===
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+DerivedData/
+
+# === SYSTÈME ET DIVERS ===
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.bak

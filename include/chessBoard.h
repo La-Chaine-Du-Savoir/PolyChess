@@ -1,7 +1,7 @@
 #ifndef CHESS_BOARD_H
 #define CHESS_BOARD_H
 
-#include "ChessPiece.h"
+#include "chessPiece.h"
 #include "utils.h"
 
 // Taille maximale de coups générés pour une pièce
@@ -40,7 +40,13 @@ void board_setup_classic(ChessBoard* b);
 void board_free(ChessBoard* b);
 
 // Effectue un mouvement
-bool board_apply_move(ChessBoard* b, const Move* m);
+// Return: 
+//      - 1 si le mouvement a été appliqué avec succès
+//      - 0 sinon (mouvement invalide)
+//      - -1 si les coordonnées du mouvement sont invalides
+//      - -2 si la pièce à déplacer n'appartient pas au joueur dont c'est le tour
+//      - -3 si le mouvement met le roi du joueur en échec
+int board_apply_move(ChessBoard* b, const Move* m);
 
 // Change le tour du joueur
 void board_switch_turn(ChessBoard* b);
@@ -49,7 +55,8 @@ void board_switch_turn(ChessBoard* b);
 void board_print(const ChessBoard* b);
 
 // Vérifie si une case est vide
-bool board_is_empty(const ChessBoard* b, Vector2 pos);
+// Return: 1 si la case est vide, 0 si elle est occupée et -1 si la position est hors limites
+int board_is_empty(const ChessBoard* b, Vector2 pos);
 
 // Récupère la pièce se trouvant à la position donnée
 // Return: 1 si une pièce a été copiée dans le buffer, 0 si la case est vide et -1 si la position est hors limites
@@ -63,5 +70,22 @@ int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[]);
 
 // Retourne true si la pièce a au moins un coup possible
 bool board_piece_has_moves(const ChessBoard* b, Vector2 pos);
+
+
+
+// Vérifie si une coordonnée est dans les limites du plateau (0-7).
+static inline bool board_is_valid_pos(Vector2 pos) {
+    return pos.x >= 0 && pos.x < 8 && pos.y >= 0 && pos.y < 8;
+}
+
+// Convertit un Vector2 en index linéaire 
+static inline int board_vec_to_idx(Vector2 pos) {
+    return pos.y * 8 + pos.x;
+}
+
+// Convertit un index linéaire en structure Vector2.
+static inline Vector2 board_idx_to_vec(int index) {
+    return (Vector2){ .x = index % 8, .y = index / 8 };
+}
 
 #endif
