@@ -4,8 +4,8 @@
 #include <stdbool.h>
 
 
-typedef enum { PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING } PieceType;
-typedef enum { WHITE, BLACK } Color;
+typedef enum { PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING, NONE } PieceType;
+typedef enum { WHITE, BLACK, NONE } Color;
 
 typedef struct {
     PieceType type;
