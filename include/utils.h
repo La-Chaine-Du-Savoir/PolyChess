@@ -5,23 +5,25 @@
 #include <stdlib.h>
 #include <errno.h>
 
-#define CHECK(status, msg)                        \
-    do {                                          \
-        if ((status) == -1) {                     \
-            fprintf(stderr, "[ERROR] %s:%d ", __FILE__, __LINE__); \
-            perror(msg);                          \
-            exit(EXIT_FAILURE);                   \
-        }                                         \
-    } while (0)
+#define CHECK(status, msg) ({                     \
+    __typeof__(status) _s = (status);             \
+    if (_s == -1) {                               \
+        fprintf(stderr, "[ERROR] %s:%d ", __FILE__, __LINE__); \
+        perror(msg);                              \
+        exit(EXIT_FAILURE);                       \
+    }                                             \
+    _s;                                           \
+})
 
 
-#define CHECK_NULL(ptr, msg)                      \
-    do {                                          \
-        if ((ptr) == NULL) {                      \
-            fprintf(stderr, "[MEM ERROR] %s\n", msg); \
-            exit(EXIT_FAILURE);                   \
-        }                                         \
-    } while (0)
+#define CHECK_NULL(ptr, msg) ({                   \
+    __typeof__(ptr) _p = (ptr);                   \
+    if (_p == NULL) {                             \
+        fprintf(stderr, "[MEM ERROR] %s\n", msg); \
+        exit(EXIT_FAILURE);                       \
+    }                                             \
+    _p;                                           \
+})
 
 
 #ifdef DEBUG
