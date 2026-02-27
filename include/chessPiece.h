@@ -27,4 +27,7 @@ typedef struct {
     bool is_promoted;
 } ChessPiece;
 
+//Retourne la représentation au format char de la pièce
+char piece_to_char(ChessPiece *piece);
+
 #endif

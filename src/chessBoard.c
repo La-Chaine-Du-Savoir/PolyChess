@@ -1,6 +1,8 @@
 #include "chessBoard.h"
 #include "chessPiece.h"
 #include "utils.h"
+#include <stdio.h>
+#include <string.h>
 
 void board_init(ChessBoard* b) {
     for (int i = 0; i < 64; i++) {
@@ -104,8 +106,6 @@ void board_switch_turn(ChessBoard* b){
 }
 
 
-// Vérifie si une case est vide
-// Return: 1 si la case est vide, 0 si elle est occupée et -1 si la position est hors limites
 int board_is_empty(const ChessBoard* b, Vector2 pos){
 
     int found = board_get_piece(b, pos, NULL);
@@ -115,4 +115,34 @@ int board_is_empty(const ChessBoard* b, Vector2 pos){
     }
 
     return !found;
+}
+
+
+Color board_get_turn(const ChessBoard* b){
+    return b->turn;
+}
+
+
+
+void board_print(const ChessBoard* b){
+    ChessPiece piece;
+    printf("    ");
+    for(int i=1; i<=8; i++){
+        printf("%d  ", i);
+    }
+    printf("\n");
+    for(int i=0; i<8; i++){
+        printf(" %d ", 8-i);
+        for(int j=0; j<8; j++){
+            piece = b->board[board_vec_to_idx((Vector2){.x = j, .y = i})];
+            char bc[50];
+            if((i+j)%2 == 0){
+                strcpy(bc, "\033[47m\033[30m");
+            }else{
+                strcpy(bc, "\033[40m\033[37m");
+            }
+            printf("%s %c \033[0m", bc, piece_to_char(&piece));
+        }
+        printf("\n");
+    }
 }
