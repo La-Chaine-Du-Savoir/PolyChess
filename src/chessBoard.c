@@ -126,22 +126,30 @@ Color board_get_turn(const ChessBoard* b){
 
 void board_print(const ChessBoard* b){
     ChessPiece piece;
+    char *symb;
+    char *fg;
+    char bc[50];
     printf("    ");
-    for(int i=1; i<=8; i++){
-        printf("%d  ", i);
+    for(int i=0; i<8; i++){
+        printf("%c  ", 'a'+i);
     }
     printf("\n");
-    for(int i=0; i<8; i++){
-        printf(" %d ", 8-i);
+    for(int i=7; i>=0; i--){
+        printf(" %d ", i+1);
         for(int j=0; j<8; j++){
             piece = b->board[board_vec_to_idx((Vector2){.x = j, .y = i})];
-            char bc[50];
             if((i+j)%2 == 0){
-                strcpy(bc, "\033[47m\033[30m");
+                strcpy(bc, "\033[48;5;222m");
             }else{
-                strcpy(bc, "\033[40m\033[37m");
+                strcpy(bc, "\033[48;5;52m");
             }
-            printf("%s %c \033[0m", bc, piece_to_char(&piece));
+            symb = piece_to_symbol(&piece);
+            fg = "\033[22m";
+            if(piece.type != PIECE_NONE){
+                if(piece.color == COLOR_WHITE) { fg = "\033[1;38;5;15m"; } 
+                else { fg = "\033[1;38;5;16m"; }
+            }
+            printf("%s%s %s \033[0m", bc, fg, symb);
         }
         printf("\n");
     }

@@ -30,4 +30,7 @@ typedef struct {
 //Retourne la représentation au format char de la pièce
 char piece_to_char(ChessPiece *piece);
 
+// Retourne la représentation UTF-8 (chaîne) de la pièce en fonction de son type et de sa couleur
+const char* piece_to_symbol(const ChessPiece *piece);
+
 #endif
