@@ -4,6 +4,14 @@
 #include <stdio.h>
 #include <string.h>
 
+#define PUSH_MOVE(_to, _capture, _is_castle, _is_ep, _prom, _prom_piece) \
+    { \
+        if(count < MAX_MOVES_PER_PIECE) { \
+            buffer[count++] = (Move){ .from = pos, .to = (_to), .capture = (_capture), .is_castling = (_is_castle), .is_en_passant = (_is_ep), .promotion = (_prom), .promotion_piece = (_prom_piece) }; \
+        } \
+    }
+
+
 void board_init(ChessBoard* b) {
     for (int i = 0; i < 64; i++) {
         b->board[i].type = PIECE_NONE;
@@ -70,7 +78,10 @@ int board_get_piece(const ChessBoard* b, Vector2 pos, ChessPiece *buffer){
         return 0; 
     }
 
-    *buffer = piece;
+    if(buffer) {
+        *buffer = piece;
+    }
+
     return 1;
 }
 
@@ -96,8 +107,100 @@ int board_apply_move(ChessBoard* b, const Move* m){
         return -2;
     }
 
-    //TODO: Finaliser la logique d'appliquer un mouvement
-        return 0; // Added return statement to avoid warning
+    int from_idx = board_vec_to_idx(m->from);
+    int to_idx = board_vec_to_idx(m->to);
+
+    // Indique si le coup est un coup de pion ou une capture (règle des 50 coups)
+    bool is_pawn_move = (piece.type == PIECE_PAWN);
+    bool did_capture = false;
+
+    // Gérer la prise en passant : le pion capturé se trouve sur la même rangée que la source
+    if(m->is_en_passant){
+        Vector2 cap_pos = (Vector2){ .x = m->to.x, .y = m->from.y };
+        int cap_idx = board_vec_to_idx(cap_pos);
+        ChessPiece cap;
+        board_get_piece(b, cap_pos, &cap);
+        if(cap.type == PIECE_PAWN && cap.color != piece.color){
+            // supprimer le pion capturé
+            b->board[cap_idx].type = PIECE_NONE;
+            b->board[cap_idx].color = COLOR_NONE;
+            did_capture = true;
+        }
+    }
+
+    // Gérer le roque : déplacer la tour en conséquence
+    if(m->is_castling && piece.type == PIECE_KING){
+        Vector2 rook_from, rook_to;
+        if(m->to.x > m->from.x){
+            // roque côté roi (king-side)
+            rook_from = (Vector2){7, m->from.y};
+            rook_to   = (Vector2){5, m->from.y};
+        } else {
+            // roque côté dame (queen-side)
+            rook_from = (Vector2){0, m->from.y};
+            rook_to   = (Vector2){3, m->from.y};
+        }
+        int r_from_idx = board_vec_to_idx(rook_from);
+        int r_to_idx = board_vec_to_idx(rook_to);
+        b->board[r_to_idx] = b->board[r_from_idx];
+        b->board[r_to_idx].has_moved = true;
+        b->board[r_from_idx].type = PIECE_NONE;
+        b->board[r_from_idx].color = COLOR_NONE;
+    }
+
+    // Si la destination contient une pièce ennemie (capture normale), la retirer
+    ChessPiece dst = b->board[to_idx];
+    if(dst.type != PIECE_NONE && dst.color != piece.color){
+        did_capture = true;
+        b->board[to_idx].type = PIECE_NONE;
+        b->board[to_idx].color = COLOR_NONE;
+    }
+
+    // Déplacer la pièce vers la destination
+    ChessPiece moved = piece;
+
+    // Gérer la promotion
+    if(m->promotion){
+        moved.type = m->promotion_piece;
+        moved.is_promoted = true;
+    }
+
+    moved.has_moved = true;
+    moved.last_move_turn = b->move_count + 1;
+
+    // Place moved piece
+    b->board[to_idx] = moved;
+    // Clear source
+    b->board[from_idx].type = PIECE_NONE;
+    b->board[from_idx].color = COLOR_NONE;
+
+    // Mettre à jour la position du roi si nécessaire
+    if(piece.type == PIECE_KING){
+        if(piece.color == COLOR_WHITE) b->white_king_pos = m->to;
+        else b->black_king_pos = m->to;
+    }
+
+    // Mettre à jour la cible d'en-passant : si le pion a avancé de deux cases, définir la cible
+    if(is_pawn_move && (m->to.y == m->from.y + 2 || m->to.y == m->from.y - 2)){
+        // case se situant derrière le pion (celle susceptible d'être prise en en-passant)
+        int dir = (piece.color == COLOR_WHITE) ? 1 : -1;
+        b->en_passant_target = (Vector2){ .x = m->from.x, .y = m->from.y + dir };
+    } else {
+        b->en_passant_target = (Vector2){ -1, -1 };
+    }
+
+    // Mettre à jour le compteur des cinquante coups
+    if(is_pawn_move || did_capture){
+        b->fifty_move_clock = 0;
+    } else {
+        b->fifty_move_clock++;
+    }
+
+    // Incrémenter le compteur de coups et changer de joueur
+    b->move_count++;
+    board_switch_turn(b);
+
+    return 1;
 }
 
 
@@ -132,15 +235,6 @@ int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[]){
 
     int count = 0;
 
-    auto_add_move: ; /* label for reuse via goto is not used but keeps code style simple */
-
-    /* Helper macro to push a move if buffer not full */
-#define PUSH_MOVE(_to, _capture, _is_castle, _is_ep, _prom, _prom_piece) \
-    { \
-        if(count < MAX_MOVES_PER_PIECE) { \
-            buffer[count++] = (Move){ .from = pos, .to = (_to), .capture = (_capture), .is_castling = (_is_castle), .is_en_passant = (_is_ep), .promotion = (_prom), .promotion_piece = (_prom_piece) }; \
-        } \
-    }
     /* Pawn moves */
     if(p.type == PIECE_PAWN) {
         int dir = (p.color == COLOR_WHITE) ? 1 : -1;
@@ -152,14 +246,21 @@ int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[]){
             ChessPiece dst = b->board[board_vec_to_idx(one)];
             if(dst.type == PIECE_NONE){
                 bool prom = (one.y == promote_rank);
-                PUSH_MOVE(one, false, false, false, prom, PIECE_QUEEN);
+                if(prom){
+                    PUSH_MOVE(one, false, false, false, true, PIECE_QUEEN);
+                    PUSH_MOVE(one, false, false, false, true, PIECE_ROOK);
+                    PUSH_MOVE(one, false, false, false, true, PIECE_BISHOP);
+                    PUSH_MOVE(one, false, false, false, true, PIECE_KNIGHT);
+                } else {
+                    PUSH_MOVE(one, false, false, false, false, PIECE_NONE);
+                }
 
                 /* two squares on first move */
                 Vector2 two = { pos.x, pos.y + 2*dir };
                 if(pos.y == start_rank && board_is_valid_pos(two)){
                     ChessPiece dst2 = b->board[board_vec_to_idx(two)];
                     if(dst2.type == PIECE_NONE){
-                        PUSH_MOVE(two, false, false, false, false, PIECE_QUEEN);
+                        PUSH_MOVE(two, false, false, false, false, PIECE_NONE);
                     }
                 }
             }
@@ -172,11 +273,18 @@ int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[]){
             ChessPiece dst = b->board[board_vec_to_idx(cap)];
             if(dst.type != PIECE_NONE && dst.color != p.color){
                 bool prom = (cap.y == promote_rank);
-                PUSH_MOVE(cap, true, false, false, prom, PIECE_QUEEN);
+                if(prom){
+                    PUSH_MOVE(cap, true, false, false, true, PIECE_QUEEN);
+                    PUSH_MOVE(cap, true, false, false, true, PIECE_ROOK);
+                    PUSH_MOVE(cap, true, false, false, true, PIECE_BISHOP);
+                    PUSH_MOVE(cap, true, false, false, true, PIECE_KNIGHT);
+                } else {
+                    PUSH_MOVE(cap, true, false, false, false, PIECE_NONE);
+                }
             } else {
                 /* en-passant capture */
                 if(board_is_valid_pos(b->en_passant_target) && b->en_passant_target.x == cap.x && b->en_passant_target.y == cap.y){
-                    PUSH_MOVE(cap, true, false, true, false, PIECE_QUEEN);
+                    PUSH_MOVE(cap, true, false, true, false, PIECE_NONE);
                 }
             }
         }
@@ -193,9 +301,9 @@ int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[]){
             if(!board_is_valid_pos(to)) continue;
             ChessPiece dst = b->board[board_vec_to_idx(to)];
             if(dst.type == PIECE_NONE) {
-                PUSH_MOVE(to, false, false, false, false, PIECE_QUEEN);
+                PUSH_MOVE(to, false, false, false, false, PIECE_NONE);
             } else if(dst.color != p.color) {
-                PUSH_MOVE(to, true, false, false, false, PIECE_QUEEN);
+                PUSH_MOVE(to, true, false, false, false, PIECE_NONE);
             }
         }
         return count;
@@ -203,7 +311,6 @@ int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[]){
 
     /* Sliding pieces: rook, bishop, queen */
     if(p.type == PIECE_ROOK || p.type == PIECE_BISHOP || p.type == PIECE_QUEEN){
-        const int directions_count = (p.type == PIECE_ROOK) ? 4 : (p.type == PIECE_BISHOP) ? 4 : 8;
         const int dx_rook[4] = {1,-1,0,0};
         const int dy_rook[4] = {0,0,1,-1};
         const int dx_bishop[4] = {1,1,-1,-1};
@@ -221,9 +328,9 @@ int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[]){
             while(board_is_valid_pos(cur)){
                 ChessPiece dst = b->board[board_vec_to_idx(cur)];
                 if(dst.type == PIECE_NONE){
-                    PUSH_MOVE(cur, false, false, false, false, PIECE_QUEEN);
+                    PUSH_MOVE(cur, false, false, false, false, PIECE_NONE);
                 } else {
-                    if(dst.color != p.color) PUSH_MOVE(cur, true, false, false, false, PIECE_QUEEN);
+                    if(dst.color != p.color) PUSH_MOVE(cur, true, false, false, false, PIECE_NONE);
                     break;
                 }
                 cur.x += sx; cur.y += sy;
@@ -240,13 +347,12 @@ int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[]){
             if(!board_is_valid_pos(to)) continue;
             ChessPiece dst = b->board[board_vec_to_idx(to)];
             if(dst.type == PIECE_NONE) {
-                PUSH_MOVE(to, false, false, false, false, PIECE_QUEEN);
+                PUSH_MOVE(to, false, false, false, false, PIECE_NONE);
             } else if(dst.color != p.color) {
-                PUSH_MOVE(to, true, false, false, false, PIECE_QUEEN);
+                PUSH_MOVE(to, true, false, false, false, PIECE_NONE);
             }
         }
 
-        /* Basic castling (no check detection): king must not have moved, rook must be present and not moved, squares between empty */
         if(!p.has_moved){
             /* King side */
             Vector2 rook_pos_k = {7, pos.y};
@@ -256,7 +362,7 @@ int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[]){
                 for(int x = pos.x+1; x < 7; x++){
                     Vector2 s = {x, pos.y}; if(b->board[board_vec_to_idx(s)].type != PIECE_NONE) { empty_between = false; break; }
                 }
-                if(empty_between){ Vector2 to = {pos.x + 2, pos.y}; PUSH_MOVE(to, false, true, false, false, PIECE_QUEEN); }
+                if(empty_between){ Vector2 to = {pos.x + 2, pos.y}; PUSH_MOVE(to, false, true, false, false, PIECE_NONE); }
             }
             /* Queen side */
             Vector2 rook_pos_q = {0, pos.y};
@@ -266,7 +372,7 @@ int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[]){
                 for(int x = pos.x-1; x > 0; x--){
                     Vector2 s = {x, pos.y}; if(b->board[board_vec_to_idx(s)].type != PIECE_NONE) { empty_between = false; break; }
                 }
-                if(empty_between){ Vector2 to = {pos.x - 2, pos.y}; PUSH_MOVE(to, false, true, false, false, PIECE_QUEEN); }
+                if(empty_between){ Vector2 to = {pos.x - 2, pos.y}; PUSH_MOVE(to, false, true, false, false, PIECE_NONE); }
             }
         }
 
@@ -276,12 +382,17 @@ int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[]){
     return count;
 }
 
-#undef PUSH_MOVE
+
+bool board_piece_has_moves(const ChessBoard* b, Vector2 pos){
+    Move buffer[MAX_MOVES_PER_PIECE];
+    int count = board_generate_moves(b, pos, buffer);
+    return count > 0;
+}
 
 
 void board_print(const ChessBoard* b){
     ChessPiece piece;
-    char *symb;
+    const char *symb;
     char *fg;
     char bc[50];
     printf("    ");
