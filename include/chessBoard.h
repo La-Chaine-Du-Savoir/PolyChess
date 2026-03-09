@@ -66,7 +66,7 @@ int board_get_piece(const ChessBoard* b, Vector2 pos, ChessPiece *buffer);
 Color board_get_turn(const ChessBoard* b);
 
 // Génère les coups possibles d'une pièce, les stocke dans le buffer fourni et retourne le nombre de coups générés
-int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[]);
+int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[MAX_MOVES_PER_PIECE]);
 
 // Retourne true si la pièce a au moins un coup possible
 bool board_piece_has_moves(const ChessBoard* b, Vector2 pos);

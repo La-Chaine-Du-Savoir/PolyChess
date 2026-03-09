@@ -227,7 +227,7 @@ Color board_get_turn(const ChessBoard* b){
 }
 
 
-int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[]){
+int generate_all_moves(const ChessBoard* b, Vector2 pos, Move buffer[]){
     if(!board_is_valid_pos(pos)) return -1;
 
     ChessPiece p = b->board[board_vec_to_idx(pos)];
@@ -383,6 +383,13 @@ int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[]){
 }
 
 
+int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[MAX_MOVES_PER_PIECE]){
+    Move temp_buffer[MAX_MOVES_PER_PIECE];
+    int count_of_moves = generate_all_moves(b, pos, temp_buffer); // peut contenir des mouvements non légaux
+    return 0;
+}
+
+
 bool board_piece_has_moves(const ChessBoard* b, Vector2 pos){
     Move buffer[MAX_MOVES_PER_PIECE];
     int count = board_generate_moves(b, pos, buffer);
@@ -417,6 +424,12 @@ void board_print(const ChessBoard* b){
             }
             printf("%s%s %s \033[0m", bc, fg, symb);
         }
-        printf("\n");
+        printf(" %d\n", i+1);
     }
+    
+    printf("    ");
+    for(int i=0; i<8; i++){
+        printf("%c  ", 'a'+i);
+    }
+    printf("\n");
 }
