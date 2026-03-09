@@ -339,7 +339,6 @@ int generate_all_moves(const ChessBoard* b, Vector2 pos, Move buffer[]){
         return count;
     }
 
-    /* King moves (one square each dir) and simple castling check */
     if(p.type == PIECE_KING){
         for(int dx=-1; dx<=1; dx++) for(int dy=-1; dy<=1; dy++){
             if(dx==0 && dy==0) continue;
@@ -353,8 +352,8 @@ int generate_all_moves(const ChessBoard* b, Vector2 pos, Move buffer[]){
             }
         }
 
+        // Roque
         if(!p.has_moved){
-            /* King side */
             Vector2 rook_pos_k = {7, pos.y};
             ChessPiece rook_k = b->board[board_vec_to_idx(rook_pos_k)];
             if(rook_k.type == PIECE_ROOK && rook_k.color == p.color && !rook_k.has_moved){
@@ -364,7 +363,6 @@ int generate_all_moves(const ChessBoard* b, Vector2 pos, Move buffer[]){
                 }
                 if(empty_between){ Vector2 to = {pos.x + 2, pos.y}; PUSH_MOVE(to, false, true, false, false, PIECE_NONE); }
             }
-            /* Queen side */
             Vector2 rook_pos_q = {0, pos.y};
             ChessPiece rook_q = b->board[board_vec_to_idx(rook_pos_q)];
             if(rook_q.type == PIECE_ROOK && rook_q.color == p.color && !rook_q.has_moved){
@@ -382,11 +380,77 @@ int generate_all_moves(const ChessBoard* b, Vector2 pos, Move buffer[]){
     return count;
 }
 
+bool is_square_attacked(const ChessBoard* b, Vector2 target, Color def_color) {
+    Color opp_color = (def_color == COLOR_WHITE) ? COLOR_BLACK : COLOR_WHITE;
+    int p_dir = (def_color == COLOR_WHITE) ? 1 : -1;
 
-int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[MAX_MOVES_PER_PIECE]){
+    // Directions de parcours sur le plateau (Pions, Fous, Tours, Reine et Roi)
+    const int dx[] = {0, 0, 1, -1, 1, 1, -1, -1};
+    const int dy[] = {1, -1, 0, 0, 1, -1, 1, -1};
+
+    for (int i = 0; i < 8; i++) {
+        Vector2 cur = {target.x + dx[i], target.y + dy[i]};
+        int step = 1;
+        bool end = false;
+        while (board_is_valid_pos(cur) && !end) {
+            ChessPiece p = b->board[board_vec_to_idx(cur)];
+            if (p.type != PIECE_NONE && p.color == opp_color) {
+                // Vérifie si la pièce ennemie peut attaquer dans cette direction et à cette distance
+                if (i < 4 && (p.type == PIECE_ROOK || p.type == PIECE_QUEEN)) return true;
+                if (i >= 4 && (p.type == PIECE_BISHOP || p.type == PIECE_QUEEN)) return true;
+                if (step == 1 && p.type == PIECE_KING) return true;
+                if (step == 1 && i >= 4 && p.type == PIECE_PAWN && dy[i] == p_dir) return true;
+                end = true; // Pièce rencontrée non dangereuse fin de la recherche dans cette direction
+            }
+            cur.x += dx[i]; cur.y += dy[i];
+            step++;
+        }
+    }
+
+    // Cavaliers
+    const int kx[] = {1, 2, 2, 1, -1, -2, -2, -1};
+    const int ky[] = {2, 1, -1, -2, -2, -1, 1, 2};
+    for (int i = 0; i < 8; i++) {
+        Vector2 pos = {target.x + kx[i], target.y + ky[i]};
+        if (board_is_valid_pos(pos)) {
+            ChessPiece p = b->board[board_vec_to_idx(pos)];
+            if (p.type == PIECE_KNIGHT && p.color == opp_color) return true;
+        }
+    }
+    return false;
+}
+
+
+int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[MAX_MOVES_PER_PIECE]) {
     Move temp_buffer[MAX_MOVES_PER_PIECE];
-    int count_of_moves = generate_all_moves(b, pos, temp_buffer); // peut contenir des mouvements non légaux
-    return 0;
+    int count = generate_all_moves(b, pos, temp_buffer);
+    int valid = 0;
+
+    if (count <= 0) return 0;
+    
+    ChessPiece p = b->board[board_vec_to_idx(pos)];
+
+    for (int i = 0; i < count; i++) {
+        Move m = temp_buffer[i];
+
+        if (m.is_castling) {
+            if (is_square_attacked(b, pos, p.color)) continue;
+            Vector2 pass = {pos.x + (m.to.x > pos.x ? 1 : -1), pos.y};
+            if (is_square_attacked(b, pass, p.color)) continue;
+        }
+
+        // On simule le coup
+        ChessBoard sim = *b;
+        sim.turn = p.color;
+        board_apply_move(&sim, &m);
+
+        Vector2 k_pos = (p.color == COLOR_WHITE) ? sim.white_king_pos : sim.black_king_pos;
+        if (!is_square_attacked(&sim, k_pos, p.color)) {
+            if (buffer != NULL) buffer[valid] = m;
+            valid++;
+        }
+    }
+    return valid;
 }
 
 
