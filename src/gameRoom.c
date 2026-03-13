@@ -2,9 +2,9 @@
 
 #include "chessBoard.h"
 
-Player playerWhite;
-Player playerBlack;
-Player players[MAX_PLAYERS_PER_ROOM];
+Player *playerWhite;
+Player *playerBlack;
+Player *players[MAX_PLAYERS_PER_ROOM];
 int players_count = 0;
 ChessBoard* board = NULL;
 // Initialise un salon de jeu
@@ -18,9 +18,12 @@ void gameroom_terminate() {
 }
 
 // Ajoute un joueur à la liste des joueurs du salon
-void gameroom_add_player(Player player) {
-    player.color = COLOR_NONE;
-    players[players_count] = player;
+void gameroom_add_player(char* player_name) {
+    *players[players_count] = (Player) {
+        .player_name = player_name,
+        .color = COLOR_NONE
+    };
+    players_count++;
 }
 
 // Enlève un joueur à la liste des joueurs du salon
@@ -28,13 +31,28 @@ void gameroom_remove_player(char* player_name){
     int i = 0;
     bool found = false;
     while (i < players_count && !found ){
-        if (players[i].player_name == player_name) {
+        if (strcmp(players[i]->player_name, player_name) == 0) {
             players[i] = players[players_count-1];
             players_count--;
             found = true;
         }
         i++;
     }
+}
+
+// Récupère un joueur par nom
+Player* gameroom_get_player_by_name(char* player_name) {
+    int i = 0;
+    bool found = false;
+    Player *player = NULL;
+    while (i < players_count && !found ){
+        if (strcmp(players[i]->player_name, player_name) == 0) {
+            player = players[i];
+            found = true;
+        }
+        i++;
+    }
+    return player;
 }
 
 // Rend un joueur actif avec une couleur définit automatiquement
@@ -50,13 +68,18 @@ void gameroom_ask_current_player_action();
 void gameroom_init_match();
 
 // Récupère le joueur blanc
-Player gameroom_get_white_player();
+Player gameroom_get_white_player() {
+    return *playerWhite;
+}
 
 // Récupère le joueur noir
-Player gameroom_get_black_player();
+Player gameroom_get_black_player() {
+    return *playerBlack;
+}
 
-// Récupère un joueur par nom
-Player gameroom_get_player_by_name(char* player_name);
+
 
 // Récupère le nombre de joueurs dans le salon
-int gameroom_get_players_count();
+int gameroom_get_players_count() {
+    return players_count;
+}
