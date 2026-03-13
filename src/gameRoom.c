@@ -1,5 +1,7 @@
 #include "gameRoom.h"
 
+#include <string.h>
+
 #include "chessBoard.h"
 
 Player *playerWhite;
@@ -17,6 +19,16 @@ void gameroom_terminate() {
     board_free(board);
 }
 
+Player** gameroom_get_next_active_player() {
+    if (playerBlack == NULL) {
+        return &playerBlack;
+    }
+    if (playerWhite == NULL) {
+        return &playerWhite;
+    }
+    return NULL;
+}
+
 // Ajoute un joueur à la liste des joueurs du salon
 void gameroom_add_player(char* player_name) {
     *players[players_count] = (Player) {
@@ -25,6 +37,8 @@ void gameroom_add_player(char* player_name) {
     };
     players_count++;
 }
+
+
 
 // Enlève un joueur à la liste des joueurs du salon
 void gameroom_remove_player(char* player_name){
@@ -56,16 +70,31 @@ Player* gameroom_get_player_by_name(char* player_name) {
 }
 
 // Rend un joueur actif avec une couleur définit automatiquement
-void gameroom_make_player_active(Player player);
+void gameroom_make_player_active(char* player_name) {
+    *gameroom_get_next_active_player() = gameroom_get_player_by_name(player_name);
+}
 
 // Remet un joueur actif dans la liste d'attente
-void gameroom_make_player_observer(Player player);
+void gameroom_make_player_observer(char* player_name) {
+    Player* player = gameroom_get_player_by_name(player_name);
+    if (player != NULL) {
+        if (player->color == COLOR_WHITE) {
+            playerWhite = NULL;
+        }
+        else if (player->color == COLOR_BLACK) {
+            playerBlack = NULL;
+        }
+        player->color = COLOR_NONE;
+    }
+}
 
 // Envoie une demande d'action au joueur courant et lance le traitement adapté
 void gameroom_ask_current_player_action();
 
 // Créer une nouvelle partie d'échecs entre les deux joueurs actifs
-void gameroom_init_match();
+void gameroom_init_match() {
+    board_setup_classic(board);
+}
 
 // Récupère le joueur blanc
 Player gameroom_get_white_player() {
