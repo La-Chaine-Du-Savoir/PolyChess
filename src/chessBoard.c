@@ -461,6 +461,19 @@ bool board_piece_has_moves(const ChessBoard* b, Vector2 pos){
 }
 
 
+bool board_is_valid_move(const ChessBoard* b, Move *m){
+    Move buffer[MAX_MOVES_PER_PIECE];
+    int count = board_generate_moves(b, m->from, buffer);
+
+    int i=0;
+    while(i<count && !move_equals(m, &buffer[i])){
+        i++;
+    }
+
+    return i<count;
+}
+
+
 void board_print(const ChessBoard* b){
     ChessPiece piece;
     const char *symb;
@@ -496,4 +509,18 @@ void board_print(const ChessBoard* b){
         printf("%c  ", 'a'+i);
     }
     printf("\n");
+}
+
+bool move_equals(Move *m1, Move *m2) {
+    if (m1 == NULL || m2 == NULL) return m1 == m2;
+
+    return m1->from.x == m2->from.x &&
+           m1->from.y == m2->from.y &&
+           m1->to.x   == m2->to.x   &&
+           m1->to.y   == m2->to.y   &&
+           m1->capture == m2->capture &&
+           m1->is_castling == m2->is_castling &&
+           m1->is_en_passant == m2->is_en_passant &&
+           m1->promotion == m2->promotion &&
+           (!m1->promotion || m1->promotion_piece == m2->promotion_piece);
 }
