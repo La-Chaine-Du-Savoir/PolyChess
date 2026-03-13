@@ -17,6 +17,11 @@ typedef struct {
     PieceType promotion_piece;
 } Move;
 
+
+// Retourne true si les deux mouvements sont égaux
+bool move_equals(Move *m1, Move *m2);
+
+
 typedef struct {
     ChessPiece board[64];
 
@@ -66,11 +71,14 @@ int board_get_piece(const ChessBoard* b, Vector2 pos, ChessPiece *buffer);
 Color board_get_turn(const ChessBoard* b);
 
 // Génère les coups possibles d'une pièce, les stocke dans le buffer fourni et retourne le nombre de coups générés
-int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[]);
+int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[MAX_MOVES_PER_PIECE]);
 
 // Retourne true si la pièce a au moins un coup possible
 bool board_piece_has_moves(const ChessBoard* b, Vector2 pos);
 
+
+// Retourne true si le mouvement donné en paramètre est valide
+bool board_is_valid_move(const ChessBoard* b, Move *m);
 
 
 // Vérifie si une coordonnée est dans les limites du plateau (0-7).
