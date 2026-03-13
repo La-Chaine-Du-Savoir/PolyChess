@@ -28,8 +28,8 @@ void gameroom_make_player_active(char* player_name);
 // Remet un joueur actif dans la liste d'attente
 void gameroom_make_player_observer(char* player_name);
 
-// Envoie une demande d'action au joueur courant et lance le traitement adapté
-void gameroom_ask_current_player_action();
+// Attend une requête d'un joueur et fait l'acction approprié
+void gameroom_wait_request();
 
 // Créer une nouvelle partie d'échecs entre les deux joueurs actifs
 void gameroom_init_match();

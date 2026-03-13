@@ -1,7 +1,9 @@
 #include "gameRoom.h"
-
+#include <stdio.h>
+#include <sys/socket.h>
+#include <arpa/inet.h>
+#include <stdlib.h>
 #include <string.h>
-
 #include "chessBoard.h"
 
 Player *playerWhite;
@@ -9,9 +11,29 @@ Player *playerBlack;
 Player *players[MAX_PLAYERS_PER_ROOM];
 int players_count = 0;
 ChessBoard* board = NULL;
+int *gameroom_socket;
+int *gameroom_port;
+struct sockaddr_in *gameroom_ad;
+
+// Initialize the socket of the gameroom and return the file descriptor if there are no errors
+void gameroom_socket_init() {
+    const int dS = CHECK(socket(PF_INET, SOCK_STREAM, 0), "gameroom socket creation failed");
+    struct sockaddr_in ad;
+    ad.sin_family = AF_INET;
+    ad.sin_addr.s_addr = INADDR_ANY ;
+    ad.sin_port = htons(0) ;
+    CHECK(bind(dS, (struct sockaddr*)&ad, sizeof(ad)), "gameroom socket bind failed");
+    socklen_t len = sizeof(ad);
+    CHECK(getsockname(dS, (struct sockaddr *)&ad, &len), "gameroom getsockname failed");
+    *gameroom_ad = ad;
+    *gameroom_socket = dS;
+}
+
+
 // Initialise un salon de jeu
 void gameroom_init() {
     board_init(board);
+    gameroom_socket_init();
 }
 
 // Ferme le salon de jeu et envoie un signal au worker parent
@@ -89,7 +111,12 @@ void gameroom_make_player_observer(char* player_name) {
 }
 
 // Envoie une demande d'action au joueur courant et lance le traitement adapté
-void gameroom_ask_current_player_action();
+void gameroom_wait_request() {
+    CHECK(listen(*gameroom_socket, 7), "gameroom socket listen failed") ;
+    struct sockaddr_in aC ;
+    socklen_t lg = sizeof(struct sockaddr_in) ;
+    int dSC =CHECK(accept(*gameroom_socket, (struct sockaddr*) &aC,&lg), "gameroom socket accept failed");
+}
 
 // Créer une nouvelle partie d'échecs entre les deux joueurs actifs
 void gameroom_init_match() {
@@ -105,8 +132,6 @@ Player gameroom_get_white_player() {
 Player gameroom_get_black_player() {
     return *playerBlack;
 }
-
-
 
 // Récupère le nombre de joueurs dans le salon
 int gameroom_get_players_count() {
