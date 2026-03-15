@@ -9,7 +9,7 @@ typedef enum {
 } chessRequestType;
 
 typedef struct  {
-    char pseudo[30];
+    char username[30];
     char password[50];
 } registerArgs;
 
