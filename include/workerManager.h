@@ -1,5 +1,5 @@
-#ifndef WORKER_MANAGER
-#define WORKER_MANAGER
+#ifndef WORKER_MANAGER_H
+#define WORKER_MANAGER_H
 
 #include "list.h"
 #include <netinet/in.h>

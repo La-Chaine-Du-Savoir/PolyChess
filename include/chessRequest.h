@@ -1,5 +1,5 @@
-#ifndef CHESS_REQUEST
-#define CHESS_REQUEST
+#ifndef CHESS_REQUEST_H
+#define CHESS_REQUEST_H
 
 typedef enum {
     REGISTER,
@@ -11,18 +11,20 @@ typedef enum {
 typedef struct  {
     char username[30];
     char password[50];
-} registerArgs;
+} registerRequestContent;
 
-typedef registerArgs loginArgs;
+typedef registerRequestContent loginRequestContent;
 
 typedef union {
-    registerArgs register_args;
-    loginArgs login_args;
-}chessRequestArgs;
+    registerRequestContent register_content;
+    loginRequestContent login_content;
+}chessRequestContent;
 
 typedef struct {
     chessRequestType type;
-    chessRequestArgs args;
+    chessRequestContent content;
 } chessRequest;
+
+const char* request_type_to_string(chessRequestType type);
 
 #endif

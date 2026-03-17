@@ -3,7 +3,17 @@
 # ===================================
 CC = gcc
 CFLAGS = -Iinclude -Wall -Wextra -std=c11
-LDFLAGS = -lm
+LDFLAGS = -lm -lpthread
+
+DEBUG ?= 1
+
+ifeq ($(DEBUG), 1)
+    CFLAGS += -g -DDEBUG
+    MODE_MSG = Mode DEBUG active (Symboles GDB + Macros LOG)
+else
+    CFLAGS += -O3
+    MODE_MSG = Mode RELEASE active (Optimisation -O3)
+endif
 
 # ===================================
 # Dossiers
@@ -13,17 +23,11 @@ BUILD_DIR = build
 ASSETS_DIR = assets
 
 # ===================================
-# Sources
+# Sources et Objets
 # ===================================
-# Fichiers sources communs (dans src/)
 COMMON_SRCS = $(wildcard $(SRC_DIR)/*.c)
-COMMON_OBJS = $(COMMON_SRCS:%.c=$(BUILD_DIR)/%.o)
+COMMON_OBJS = $(patsubst $(SRC_DIR)/%.c, $(BUILD_DIR)/%.o, $(COMMON_SRCS))
 
-# Fichiers sources spécifiques aux points d'entrée
-MAIN_SRC = main.c
-SERVER_SRC = server.c
-
-# Objets correspondants
 MAIN_OBJ = $(BUILD_DIR)/main.o
 SERVER_OBJ = $(BUILD_DIR)/server.o
 
@@ -36,25 +40,28 @@ SERVER_EXE = $(BUILD_DIR)/server
 # ===================================
 # Règles principales
 # ===================================
-all: $(CHESS_EXE) $(SERVER_EXE)
+all: print_mode $(CHESS_EXE) $(SERVER_EXE)
+
+print_mode:
+	@echo "-------------------------------------------"
+	@echo "Building: $(MODE_MSG)"
+	@echo "-------------------------------------------"
 
 # Liaison de l'exécutable Chess
-$(CHESS_EXE): $(MAIN_OBJ) $(COMMON_OBJS) | $(BUILD_DIR)
+$(CHESS_EXE): $(MAIN_OBJ) $(COMMON_OBJS)
 	$(CC) $^ -o $@ $(LDFLAGS)
 	@if [ -d "$(ASSETS_DIR)" ]; then cp -r $(ASSETS_DIR) $(BUILD_DIR)/; fi
 
 # Liaison de l'exécutable Server
-$(SERVER_EXE): $(SERVER_OBJ) $(COMMON_OBJS) | $(BUILD_DIR)
+$(SERVER_EXE): $(SERVER_OBJ) $(COMMON_OBJS)
 	$(CC) $^ -o $@ $(LDFLAGS)
 
-# Compilation des fichiers objets (.o) pour les fichiers dans src/
-$(BUILD_DIR)/$(SRC_DIR)/%.o: $(SRC_DIR)/%.c | $(BUILD_DIR)
-	@mkdir -p $(dir $@)
+# Compilation des fichiers objets depuis le dossier src/
+$(BUILD_DIR)/%.o: $(SRC_DIR)/%.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 # Compilation des fichiers objets à la racine (main.c, server.c)
 $(BUILD_DIR)/%.o: %.c | $(BUILD_DIR)
-	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 # Création du dossier build
@@ -65,4 +72,4 @@ $(BUILD_DIR):
 clean:
 	rm -rf $(BUILD_DIR)
 
-.PHONY: all clean
+.PHONY: all clean print_mode
