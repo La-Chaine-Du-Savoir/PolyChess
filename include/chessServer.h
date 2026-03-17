@@ -6,13 +6,12 @@
 #include <stdbool.h>
 
 typedef struct {
-    WorkerManager wm;
-    StorageManager sm;
+    WorkerManager worker_manager;
+    StorageManager storage_manager;
 } chessServer;
 
  bool chess_server_init(chessServer *cs, char * user_storage_path);
 
  bool chess_server_free(chessServer *cs);
-
 
 #endif
