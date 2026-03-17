@@ -16,8 +16,9 @@ void gameroom_socket_init(GameRoom *game_room) {
     CHECK(bind(dS, (struct sockaddr*)&ad, sizeof(ad)), "gameroom socket bind failed");
     socklen_t len = sizeof(ad);
     CHECK(getsockname(dS, (struct sockaddr *)&ad, &len), "gameroom getsockname failed");
-    *game_room->gameroom_ad = ad;
-    *game_room->gameroom_socket = dS;
+    *game_room->address = ad;
+    *game_room->socket = dS;
+    CHECK(listen(*game_room->socket, 7), "gameroom socket listen failed") ;
 }
 
 
@@ -29,6 +30,9 @@ void gameroom_init(GameRoom *game_room) {
 
 void gameroom_terminate(GameRoom *game_room) {
     board_free(game_room->board);
+    if(game_room->socket > -1){
+        CHECK(close(game_room->socket), "gameroom socket closing failed");
+    }   
 }
 
 Player** gameroom_get_next_active_player(GameRoom *game_room) {
@@ -70,7 +74,8 @@ Player* gameroom_get_player_by_name(GameRoom *game_room,char* player_name) {
     Player *player = NULL;
     while (i < game_room->players_count && !found ){
         if (strcmp(game_room->players[i]->player_name, player_name) == 0) {
-            player = game_room->players[i];
+            player = game_room->players[i];    const int dS = CHECK(socket(PF_INET, SOCK_STREAM, 0), "gameroom socket creation failed");
+
             found = true;
         }
         i++;
@@ -96,10 +101,9 @@ void gameroom_make_player_observer(GameRoom *game_room,char* player_name) {
 }
 
 void gameroom_wait_request(GameRoom *game_room) {
-    CHECK(listen(*game_room->gameroom_socket, 7), "gameroom socket listen failed") ;
     struct sockaddr_in aC ;
     socklen_t lg = sizeof(struct sockaddr_in) ;
-    int dSC =CHECK(accept(*game_room->gameroom_socket, (struct sockaddr*) &aC,&lg), "gameroom socket accept failed");
+    int dSC =CHECK(accept(*game_room->socket, (struct sockaddr*) &aC,&lg), "gameroom socket accept failed");
 }
 
 void gameroom_init_match(GameRoom *game_room) {
@@ -116,4 +120,12 @@ Player gameroom_get_black_player(GameRoom *game_room) {
 
 int gameroom_get_players_count(GameRoom *game_room) {
     return game_room->players_count;
+}
+
+int gameroom_is_full(GameRoom *game_room) {
+    return game_room->players_count >= MAX_PLAYERS_PER_ROOM;
+}
+
+int gameroom_is_match_running(GameRoom *game_room){
+
 }

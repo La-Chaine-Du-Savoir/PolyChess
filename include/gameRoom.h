@@ -20,9 +20,8 @@ typedef struct {
     Player *players[MAX_PLAYERS_PER_ROOM];        /**< Tableau contenant tous les joueurs présents dans le salon (joueurs + spectateurs) */
     int players_count;                            /**< Nombre actuel de joueurs connectés dans le salon */
     ChessBoard *board;                            /**< Pointeur vers l'état actuel de l'échiquier */
-    int *gameroom_socket;                         /**< Pointeur vers le descripteur de socket du salon */
-    int *gameroom_port;                           /**< Pointeur vers le port réseau utilisé par le salon */
-    struct sockaddr_in *gameroom_ad;              /**< Pointeur vers la structure d'adresse réseau du salon */
+    int *socket;                         /**< Pointeur vers le descripteur de socket du salon */
+    struct sockaddr_in *address;              /**< Pointeur vers la structure d'adresse réseau du salon */
 } GameRoom;
 
 /**
