@@ -8,10 +8,12 @@
 typedef struct {
     WorkerManager worker_manager;
     StorageManager storage_manager;
+    int socket;
+    struct sockaddr_in address;
 } chessServer;
 
- bool chess_server_init(chessServer *cs, char * user_storage_path);
+bool chess_server_init(chessServer *cs, int port, char * user_storage_path);
 
- bool chess_server_free(chessServer *cs);
+void chess_server_free(chessServer *cs);
 
 #endif

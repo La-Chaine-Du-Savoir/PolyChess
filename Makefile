@@ -13,32 +13,46 @@ BUILD_DIR = build
 ASSETS_DIR = assets
 
 # ===================================
-# Sources et objets
+# Sources
 # ===================================
-# On récupère main.c à la racine + tous les .c dans src/
-SRCS = main.c $(wildcard $(SRC_DIR)/*.c)
+# Fichiers sources communs (dans src/)
+COMMON_SRCS = $(wildcard $(SRC_DIR)/*.c)
+COMMON_OBJS = $(COMMON_SRCS:%.c=$(BUILD_DIR)/%.o)
 
-# On transforme la liste des .c en .o, en les plaçant dans le dossier build
-OBJS = $(SRCS:%.c=$(BUILD_DIR)/%.o)
+# Fichiers sources spécifiques aux points d'entrée
+MAIN_SRC = main.c
+SERVER_SRC = server.c
+
+# Objets correspondants
+MAIN_OBJ = $(BUILD_DIR)/main.o
+SERVER_OBJ = $(BUILD_DIR)/server.o
 
 # ===================================
-# Exécutable
+# Exécutables
 # ===================================
-EXE = $(BUILD_DIR)/chess 
+CHESS_EXE = $(BUILD_DIR)/chess 
+SERVER_EXE = $(BUILD_DIR)/server
 
 # ===================================
 # Règles principales
 # ===================================
-all: $(EXE)
+all: $(CHESS_EXE) $(SERVER_EXE)
 
-# Liaison de l'exécutable
-$(EXE): $(OBJS) | $(BUILD_DIR)
-	$(CC) $(OBJS) -o $@ $(LDFLAGS)
-	@# Copie des assets seulement si le dossier existe
+# Liaison de l'exécutable Chess
+$(CHESS_EXE): $(MAIN_OBJ) $(COMMON_OBJS) | $(BUILD_DIR)
+	$(CC) $^ -o $@ $(LDFLAGS)
 	@if [ -d "$(ASSETS_DIR)" ]; then cp -r $(ASSETS_DIR) $(BUILD_DIR)/; fi
 
-# Compilation des fichiers objets (.o)
-# La règle gère aussi bien le main.c que ceux dans src/
+# Liaison de l'exécutable Server
+$(SERVER_EXE): $(SERVER_OBJ) $(COMMON_OBJS) | $(BUILD_DIR)
+	$(CC) $^ -o $@ $(LDFLAGS)
+
+# Compilation des fichiers objets (.o) pour les fichiers dans src/
+$(BUILD_DIR)/$(SRC_DIR)/%.o: $(SRC_DIR)/%.c | $(BUILD_DIR)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+# Compilation des fichiers objets à la racine (main.c, server.c)
 $(BUILD_DIR)/%.o: %.c | $(BUILD_DIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
