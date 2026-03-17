@@ -8,7 +8,6 @@
 typedef struct {
     WorkerManager wm;
     StorageManager sm;
-    StorageManager sm;
 } chessServer;
 
  bool chess_server_init(chessServer *cs, char * user_storage_path);
