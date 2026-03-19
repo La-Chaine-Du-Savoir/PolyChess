@@ -4,7 +4,12 @@
 #include "chessRequest.h"
 #include "storageManager.h"
 
-typedef chessRequestType chessResponseType;
+typedef enum {
+    RES_LOGIN,
+    RES_REGISTER,
+    RES_BAD_REQUEST,
+    RES_UNSUPPORTED_ACTION
+} chessResponseType;
 
 typedef struct  {
     bool success;

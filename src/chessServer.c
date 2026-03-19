@@ -3,6 +3,7 @@
 #include <sys/socket.h>
 #include <arpa/inet.h>
 #include <unistd.h>
+#include <string.h>
 
 bool chess_server_init(chessServer *cs, int port, char * user_storage_path){
     if (!worker_manager_init(&cs->worker_manager)){ return false; }
@@ -55,11 +56,72 @@ int chess_server_accept_request(chessServer *cs, chessRequest *req, struct socka
         } else {
             LOG("Incomplete request received (%zd/%zu bytes).", bytes, sizeof(chessRequest));
         }
-        close(client_socket);
-        return -1;
+        req->type = BAD_REQUEST;
+        req->content = (chessRequestContent){0};
     }
 
     return client_socket;
+}
+
+static void handle_login(chessServer *cs, const loginRequestContent *data, chessResponse *res){
+    User user;
+    bool success = storage_manager_get_user_by_pseudo(&cs->storage_manager, 
+        data->username, &user);
+    
+    res->type = RES_LOGIN;
+    res->content.login_content.success = success && strcmp(data->password, user.password) == 0;
+    if(res->content.login_content.success){
+        res->content.login_content.user_id = user.id;
+
+        size_t max_len = sizeof(res->content.login_content.username) - 1;
+        strncpy(res->content.login_content.username, user.username, max_len);
+        res->content.login_content.username[max_len] = '\0';
+    }
+}
+
+static void handle_register(chessServer *cs, const registerRequestContent *data, chessResponse *res){
+    User new_user;
+    bool success = storage_manager_create_user(&cs->storage_manager, 
+        data->username, data->password, &new_user);
+
+    res->type = RES_REGISTER;
+    res->content.register_content.success = success;
+    if(success){
+        res->content.register_content.user_id = new_user.id;
+        
+        size_t max_len = sizeof(res->content.register_content.username) - 1;
+        strncpy(res->content.register_content.username, new_user.username, max_len);
+        res->content.register_content.username[max_len] = '\0';
+    }
+}
+
+static void handle_bad_request(chessResponse *res) {
+    res->type = RES_BAD_REQUEST; 
+}
+
+static void handle_unsuported_action(chessResponse *res) {
+    res->type = RES_UNSUPPORTED_ACTION;
+}
+
+void chess_server_process_request(chessServer *cs, const chessRequest *req, chessResponse *res){
+    LOG("Processing %s request", request_type_to_string(req->type));
+
+    memset(res, 0, sizeof(chessResponse));
+
+    switch (req->type){
+    case LOGIN:
+        handle_login(cs, &req->content.login_content, res);
+        break;
+    case REGISTER:
+        handle_register(cs, &req->content.register_content, res);
+        break;
+    case BAD_REQUEST:
+        handle_bad_request(res);
+        break;
+    default:
+        handle_unsuported_action(res);
+        break;
+    }
 }
 
 

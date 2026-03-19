@@ -32,7 +32,10 @@ void *request_handler(){
         if(client_socket < 0){
             continue;
         }
-        LOG("Request received of type %s", request_type_to_string(request.type));
+        
+        chess_server_process_request(&server, &request, &response);
+
+        send(client_socket, &response, sizeof(response), MSG_NOSIGNAL);
 
         close(client_socket);
     }

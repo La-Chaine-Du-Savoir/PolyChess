@@ -5,7 +5,8 @@ typedef enum {
     REGISTER,
     LOGIN,
     JOIN_MATCH,
-    MOVEMENT
+    MOVEMENT,
+    BAD_REQUEST
 } chessRequestType;
 
 typedef struct  {

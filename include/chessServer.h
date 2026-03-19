@@ -4,6 +4,7 @@
 #include "workerManager.h"
 #include "storageManager.h"
 #include "chessRequest.h"
+#include "chessResponse.h"
 #include <stdbool.h>
 
 typedef struct {
@@ -24,6 +25,14 @@ bool chess_server_init(chessServer *cs, int port, char * user_storage_path);
  * @return Le socket du client accepté (>= 0) en cas de succès, -1 en cas d'erreur.
  */
 int chess_server_accept_request(chessServer *cs, chessRequest *req, struct sockaddr *client_addr, socklen_t *addr_len);
+
+/**
+ * Traite une requête d'échecs et génère la réponse correspondante.
+ * @param cs Pointeur vers l'instance du serveur (pour accéder au stockage, workers, etc.).
+ * @param req Pointeur constant vers la requête entrante (lecture seule).
+ * @param res Pointeur vers la structure de réponse à remplir par la fonction.
+ */
+void chess_server_process_request(chessServer *cs, const chessRequest *req, chessResponse *res);
 
 void chess_server_free(chessServer *cs);
 
