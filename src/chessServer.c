@@ -56,7 +56,7 @@ int chess_server_accept_request(chessServer *cs, chessRequest *req, struct socka
         } else {
             LOG("Incomplete request received (%zd/%zu bytes).", bytes, sizeof(chessRequest));
         }
-        req->type = BAD_REQUEST;
+        req->type = REQ_BAD_REQUEST;
         req->content = (chessRequestContent){0};
     }
 
@@ -109,13 +109,13 @@ void chess_server_process_request(chessServer *cs, const chessRequest *req, ches
     memset(res, 0, sizeof(chessResponse));
 
     switch (req->type){
-    case LOGIN:
+    case REQ_LOGIN:
         handle_login(cs, &req->content.login_content, res);
         break;
-    case REGISTER:
+    case REQ_REGISTER:
         handle_register(cs, &req->content.register_content, res);
         break;
-    case BAD_REQUEST:
+    case REQ_BAD_REQUEST:
         handle_bad_request(res);
         break;
     default:

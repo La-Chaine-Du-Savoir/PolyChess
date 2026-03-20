@@ -2,11 +2,11 @@
 #define CHESS_REQUEST_H
 
 typedef enum {
-    REGISTER,
-    LOGIN,
-    JOIN_MATCH,
-    MOVEMENT,
-    BAD_REQUEST
+    REQ_REGISTER,
+    REQ_LOGIN,
+    REQ_JOIN_MATCH,
+    REQ_MOVEMENT,
+    REQ_BAD_REQUEST
 } chessRequestType;
 
 typedef struct  {
