@@ -3,7 +3,17 @@
 # ===================================
 CC = gcc
 CFLAGS = -Iinclude -Wall -Wextra -std=c11
-LDFLAGS = -lm
+LDFLAGS = -lm -lpthread
+
+DEBUG ?= 1
+
+ifeq ($(DEBUG), 1)
+    CFLAGS += -g -DDEBUG
+    MODE_MSG = Mode DEBUG active (Symboles GDB + Macros LOG)
+else
+    CFLAGS += -O3
+    MODE_MSG = Mode RELEASE active (Optimisation -O3)
+endif
 
 # ===================================
 # Dossiers
@@ -13,34 +23,45 @@ BUILD_DIR = build
 ASSETS_DIR = assets
 
 # ===================================
-# Sources et objets
+# Sources et Objets
 # ===================================
-# On récupère main.c à la racine + tous les .c dans src/
-SRCS = main.c $(wildcard $(SRC_DIR)/*.c)
+COMMON_SRCS = $(wildcard $(SRC_DIR)/*.c)
+COMMON_OBJS = $(patsubst $(SRC_DIR)/%.c, $(BUILD_DIR)/%.o, $(COMMON_SRCS))
 
-# On transforme la liste des .c en .o, en les plaçant dans le dossier build
-OBJS = $(SRCS:%.c=$(BUILD_DIR)/%.o)
+MAIN_OBJ = $(BUILD_DIR)/main.o
+SERVER_OBJ = $(BUILD_DIR)/server.o
 
 # ===================================
-# Exécutable
+# Exécutables
 # ===================================
-EXE = $(BUILD_DIR)/chess 
+CHESS_EXE = $(BUILD_DIR)/chess 
+SERVER_EXE = $(BUILD_DIR)/server
 
 # ===================================
 # Règles principales
 # ===================================
-all: $(EXE)
+all: print_mode $(CHESS_EXE) $(SERVER_EXE)
 
-# Liaison de l'exécutable
-$(EXE): $(OBJS) | $(BUILD_DIR)
-	$(CC) $(OBJS) -o $@ $(LDFLAGS)
-	@# Copie des assets seulement si le dossier existe
+print_mode:
+	@echo "-------------------------------------------"
+	@echo "Building: $(MODE_MSG)"
+	@echo "-------------------------------------------"
+
+# Liaison de l'exécutable Chess
+$(CHESS_EXE): $(MAIN_OBJ) $(COMMON_OBJS)
+	$(CC) $^ -o $@ $(LDFLAGS)
 	@if [ -d "$(ASSETS_DIR)" ]; then cp -r $(ASSETS_DIR) $(BUILD_DIR)/; fi
 
-# Compilation des fichiers objets (.o)
-# La règle gère aussi bien le main.c que ceux dans src/
+# Liaison de l'exécutable Server
+$(SERVER_EXE): $(SERVER_OBJ) $(COMMON_OBJS)
+	$(CC) $^ -o $@ $(LDFLAGS)
+
+# Compilation des fichiers objets depuis le dossier src/
+$(BUILD_DIR)/%.o: $(SRC_DIR)/%.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+# Compilation des fichiers objets à la racine (main.c, server.c)
 $(BUILD_DIR)/%.o: %.c | $(BUILD_DIR)
-	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 # Création du dossier build
@@ -51,4 +72,4 @@ $(BUILD_DIR):
 clean:
 	rm -rf $(BUILD_DIR)
 
-.PHONY: all clean
+.PHONY: all clean print_mode
