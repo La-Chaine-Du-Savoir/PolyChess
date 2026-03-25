@@ -49,6 +49,7 @@ typedef struct {
     int default_pool_id;
     int next_pool_id;
     pthread_mutex_t mutex_next_id;
+    pthread_mutex_t mutex_pools;
 } MatchmakingManager;
 
 /**

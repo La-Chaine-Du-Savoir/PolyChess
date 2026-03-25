@@ -96,6 +96,18 @@ bool list_get(List *l, void *buffer, int index) {
     return true;
 }
 
+bool list_set(List *l, void *value, int index) {
+    if (l == NULL || value == NULL || index < 0 || (size_t)index >= l->length) {
+        return false;
+    }
+
+    void *target = (char *)l->tab + (index * l->element_size);
+    
+    memcpy(target, value, l->element_size);
+
+    return true;
+}
+
 void list_clear(List *l) {
     if (l != NULL) l->length = 0;
 }

@@ -17,6 +17,13 @@ bool matchmaking_manager_init(MatchmakingManager *mm, WorkerManager *wm){
         list_free(&mm->pools);
         return false;
     }
+
+    if(pthread_mutex_init(&mm->mutex_pools, NULL) != 0){
+        LOG("erreur : échec init mutex");
+        list_free(&mm->pools);
+        pthread_mutex_destroy(&mm->mutex_next_id);
+        return false;
+    }
     
     mm->default_pool_id = matchmaking_manager_create_pool(mm, POOL_OPEN, 1024, 0);
     
@@ -25,6 +32,7 @@ bool matchmaking_manager_init(MatchmakingManager *mm, WorkerManager *wm){
         pthread_mutex_destroy(&mm->mutex_next_id);
         return false;
     }
+
     
     return true;
 }
@@ -63,4 +71,76 @@ int matchmaking_manager_create_pool(MatchmakingManager *mm, PoolType type, int m
     }
 
     return new_pool.id;
+}
+
+int matchmaking_manager_get_pools(MatchmakingManager *mm, Pool *out_buffer, int max_capacity){
+    if (!mm || !out_buffer || max_capacity <= 0) {
+        return -1;
+    }
+
+    int count = 0;
+
+    pthread_mutex_lock(&mm->mutex_pools);
+
+    for (size_t i = 0; i < mm->pools.length && count < max_capacity; i++) {
+        
+        if (list_get(&mm->pools, &out_buffer[count], i)) {
+            count++;
+        }
+    }
+
+    pthread_mutex_unlock(&mm->mutex_pools);
+
+    return count;
+}
+
+
+bool matchmaking_manager_add_player(MatchmakingManager *mm, int user_id, int pool_id) {
+    if (!mm) return false;
+
+    bool success = false;
+
+    pthread_mutex_lock(&mm->mutex_pools);
+    Pool target_pool = {.id= -1};
+    int target_pool_index = 0;
+
+    while (target_pool_index < mm->pools.length && target_pool.id != pool_id) {
+        list_get(&mm->pools, &target_pool, target_pool_index);
+        
+        if (target_pool.id != pool_id) {
+            target_pool_index++;
+        }
+    }
+
+    if (target_pool_index >= mm->pools.length) {
+        pthread_mutex_unlock(&mm->mutex_pools);
+        return false;
+    }
+
+    if (target_pool.type == POOL_TOURNAMENT) {   
+        if (target_pool.status == PENDING && target_pool.active_players_id.length < (size_t)target_pool.max_players) {
+            success = list_append(&target_pool.active_players_id, &user_id);
+        }
+        
+    } else if (target_pool.type == POOL_OPEN) {
+        
+        success = list_append(&target_pool.active_players_id, &user_id);
+
+        if (success && target_pool.active_players_id.length >= 2) {
+            int p1_id, p2_id;
+            
+            list_pop(&target_pool.active_players_id, &p1_id, 0);
+            list_pop(&target_pool.active_players_id, &p2_id, 0);
+
+            //TODO Lancement d'une partie
+        }
+    }
+
+    if (success) {
+        list_set(&mm->pools, &target_pool, target_pool_index);
+    }
+
+    pthread_mutex_unlock(&mm->mutex_pools);
+    
+    return success;
 }
