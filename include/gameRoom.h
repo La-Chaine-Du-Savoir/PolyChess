@@ -15,8 +15,8 @@
  * les joueurs actifs et les spectateurs.
  */
 typedef struct {
-    User playerWhite;                          /**< Pointeur vers le joueur incarnant les Blancs (NULL si aucun) */
-    User playerBlack;                          /**< Pointeur vers le joueur incarnant les Noirs (NULL si aucun) */
+    User white_player;                          /**< Pointeur vers le joueur incarnant les Blancs (NULL si aucun) */
+    User black_player;                          /**< Pointeur vers le joueur incarnant les Noirs (NULL si aucun) */
     User *viewers[MAX_PLAYERS_PER_ROOM];        /**< Tableau contenant tous les joueurs présents dans le salon (joueurs + spectateurs) */
     int viewers_count;                            /**< Nombre actuel de joueurs connectés dans le salon */
     ChessBoard *board;                            /**< Pointeur vers l'état actuel de l'échiquier */
@@ -69,27 +69,6 @@ int gameroom_accept_request(GameRoom *game_room, chessRequest *req, struct socka
  * @param res Pointeur vers la structure de réponse à remplir par la fonction.
  */
 void chess_server_process_request(GameRoom *game_room, const chessRequest *req, chessResponse *res);
-
-/**
- * @brief Récupère le joueur incarnant les pièces blanches.
- * * @param game_room Pointeur vers le salon de jeu.
- * @return Player La structure du joueur blanc.
- */
-User gameroom_get_white_player(GameRoom *game_room);
-
-/**
- * @brief Récupère le joueur incarnant les pièces noires.
- * * @param game_room Pointeur vers le salon de jeu.
- * @return Player La structure du joueur noir.
- */
-User gameroom_get_black_player(GameRoom *game_room);
-
-/**
- * @brief Récupère le nombre total de joueurs (actifs et spectateurs) actuellement dans le salon.
- * * @param game_room Pointeur vers le salon de jeu.
- * @return int Le nombre de joueurs connectés.
- */
-int gameroom_get_viewers_count(GameRoom *game_room);
 
 /**
  * @brief Vérifie si le salon a atteint sa capacité maximale.
