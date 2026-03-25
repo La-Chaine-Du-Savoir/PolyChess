@@ -76,6 +76,15 @@ bool list_remove(List *l, void *value);
 bool list_get(List *l, void *buffer, int index);
 
 /**
+ * @brief Remplace (écrase) la valeur d'un élément à un index spécifique.
+ * @param l Pointeur vers la liste.
+ * @param value Pointeur vers la nouvelle donnée à copier.
+ * @param index Position de l'élément à modifier (doit être < length).
+ * @return true si l'index est valide et le remplacement a réussi, false sinon.
+ */
+bool list_set(List *l, void *value, int index);
+
+/**
  * @brief Réinitialise la liste à zéro sans libérer la mémoire interne.
  * @param l Pointeur vers la liste.
  */
