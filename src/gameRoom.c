@@ -24,11 +24,10 @@ void gameroom_socket_init(GameRoom *game_room) {
 }
 
 
-void gameroom_init(GameRoom *game_room, User white, User black) {
+void gameroom_init(GameRoom *game_room, int white_player_id, int black_player_id) {
     board_init(game_room->board);
-    game_room->viewers_count = 0;
-    game_room->white_player = white;
-    game_room->black_player = black;
+    game_room->white_player_id = white_player_id;
+    game_room->black_player_id = black_player_id;
     gameroom_socket_init(game_room);
 }
 
@@ -39,23 +38,19 @@ void gameroom_terminate(GameRoom *game_room) {
     }   
 }
 
-void gameroom_add_viewer(GameRoom *game_room, User *viewer) {
-    game_room->viewers[game_room->viewers_count] = viewer;
-    game_room->viewers_count++;
+void gameroom_add_viewer(GameRoom *game_room, int *viewer_id) {
+    bool result = list_append(&game_room->viewers, viewer_id);
+    if (!result) {
+        LOG("Failed to add viewer: could not append to the list");
+    }
 }
 
 
 
-void gameroom_remove_viewer(GameRoom *game_room, User *viewer){
-    int i = 0;
-    bool found = false;
-    while (i < game_room->viewers_count && !found ){
-        if (game_room->viewers[i] == viewer) {
-            game_room->viewers[i] = game_room->viewers[game_room->viewers_count-1];
-            game_room->viewers_count--;
-            found = true;
-        }
-        i++;
+void gameroom_remove_viewer(GameRoom *game_room, int *viewer_id){
+    bool result = list_remove(&game_room->viewers, viewer_id);
+    if (!result) {
+        LOG("Failed to remove viewer: inexistant viewer or list error");
     }
 }
 
@@ -120,8 +115,4 @@ void chess_server_process_request(GameRoom *game_room, const chessRequest *req, 
             handle_unsuported_action(res);
             break;
     }
-}
-
-int gameroom_is_full(GameRoom *game_room) {
-    return game_room->viewers_count >= MAX_PLAYERS_PER_ROOM;
 }

@@ -6,19 +6,16 @@
 #include "chessBoard.h"
 #include "chessRequest.h"
 #include "chessResponse.h"
-#include "storageManager.h"
-
-#define MAX_PLAYERS_PER_ROOM 100
+#include "list.h"
 
 /**
  * @brief Représente un salon de jeu (GameRoom) gérant une partie d'échecs, 
  * les joueurs actifs et les spectateurs.
  */
 typedef struct {
-    User white_player;                          /**< Pointeur vers le joueur incarnant les Blancs (NULL si aucun) */
-    User black_player;                          /**< Pointeur vers le joueur incarnant les Noirs (NULL si aucun) */
-    User *viewers[MAX_PLAYERS_PER_ROOM];        /**< Tableau contenant tous les joueurs présents dans le salon (joueurs + spectateurs) */
-    int viewers_count;                            /**< Nombre actuel de joueurs connectés dans le salon */
+    int white_player_id;                          /**< Id du joueur blanc */
+    int black_player_id;                          /**< Id du joueur noir */
+    List viewers;                               /**< liste contenant tous les ids des joueurs présents dans le salon (joueurs + spectateurs) */
     ChessBoard *board;                            /**< Pointeur vers l'état actuel de l'échiquier */
     int socket;                         /**< Descripteur de socket du salon */
     struct sockaddr_in *address;              /**< Pointeur vers la structure d'adresse réseau du salon */
@@ -27,10 +24,10 @@ typedef struct {
 /**
  * @brief Initialise un salon de jeu avec ses paramètres par défaut.
  * * @param game_room Pointeur vers le salon de jeu à initialiser.
- * @param white
+ * @param white_player_id
  * @param black
  */
-void gameroom_init(GameRoom *game_room, User white, User black);
+void gameroom_init(GameRoom *game_room, int white_player_id, int black_player_id);
 
 /**
  * @brief Ferme le salon de jeu, libère les ressources et envoie un signal au worker parent.
@@ -41,16 +38,16 @@ void gameroom_terminate(GameRoom *game_room);
 /**
  * @brief Ajoute un nouveau joueur à la liste globale du salon (en tant que spectateur par défaut).
 * @param game_room Pointeur vers le salon de jeu.
- * * @param viewer Joueur à ajouter
+ * * @param viewer_id Joueur à ajouter
  */
-void gameroom_add_viewer(GameRoom *game_room, User *viewer);
+void gameroom_add_viewer(GameRoom *game_room, int *viewer_id);
 
 /**
  * @brief Retire un joueur de la liste du salon et libère sa place.
  * * @param game_room Pointeur vers le salon de jeu.
- * * @param viewer Joueur à enlever
+ * * @param viewer_id Joueur à enlever
  */
-void gameroom_remove_viewer(GameRoom *game_room, User *viewer);
+void gameroom_remove_viewer(GameRoom *game_room, int *viewer_id);
 
 /**
  * @brief Attend une connexion client et lit la requête entrante.
