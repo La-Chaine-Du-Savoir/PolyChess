@@ -7,8 +7,12 @@
 typedef enum {
     RES_LOGIN,
     RES_REGISTER,
+    RES_JOIN_GAME_ROOM,
+    RES_ABANDON_GAME,
+    RES_MOVE_PIECE,
+    RES_TERMINATE_GAME_ROOM,
     RES_BAD_REQUEST,
-    RES_UNSUPPORTED_ACTION
+    RES_UNSUPPORTED_ACTION,
 } chessResponseType;
 
 typedef struct  {
@@ -18,6 +22,14 @@ typedef struct  {
 } registerResponseContent;
 
 typedef registerResponseContent loginResponseContent;
+
+typedef struct {
+    bool success;
+} joinGameRoomResponseContent;
+
+typedef struct {
+    bool success;
+} movePieceResponseContent;
 
 typedef union {
     registerResponseContent register_content;
