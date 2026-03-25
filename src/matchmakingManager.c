@@ -95,22 +95,27 @@ int matchmaking_manager_get_pools(MatchmakingManager *mm, Pool *out_buffer, int 
 }
 
 
+int matchmaking_manager_get_pool_by_id(MatchmakingManager *mm, Pool *out_pool, int pool_id){
+    int index = -1;
+    out_pool->id = -1;
+    while (index < mm->pools.length && out_pool->id != pool_id) {
+        list_get(&mm->pools, &out_pool, index);
+        
+        if (out_pool->id != pool_id) {
+            index++;
+        }
+    }
+}
+
+
 bool matchmaking_manager_add_player(MatchmakingManager *mm, int user_id, int pool_id) {
     if (!mm) return false;
 
     bool success = false;
 
     pthread_mutex_lock(&mm->mutex_pools);
-    Pool target_pool = {.id= -1};
-    int target_pool_index = 0;
-
-    while (target_pool_index < mm->pools.length && target_pool.id != pool_id) {
-        list_get(&mm->pools, &target_pool, target_pool_index);
-        
-        if (target_pool.id != pool_id) {
-            target_pool_index++;
-        }
-    }
+    Pool target_pool;
+    int target_pool_index = matchmaking_manager_get_pool_by_id(mm, &target_pool, pool_id);
 
     if (target_pool_index >= mm->pools.length) {
         pthread_mutex_unlock(&mm->mutex_pools);
