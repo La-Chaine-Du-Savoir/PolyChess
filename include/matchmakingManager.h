@@ -32,11 +32,12 @@ typedef struct {
     PoolType type;
     int max_players;
     
-    List* active_players_id;
-    List* next_round_players_id;
+    List active_players_id;
+    List next_round_players_id;
     
     int matches_pending;
     time_t start_time;
+    pthread_mutex_t mutex;
 } Pool;
 
 /**
@@ -46,6 +47,8 @@ typedef struct {
     WorkerManager *worker_manager;
     List pools;
     int default_pool_id;
+    int next_pool_id;
+    pthread_mutex_t mutex_next_id;
 } MatchmakingManager;
 
 /**
@@ -54,7 +57,7 @@ typedef struct {
  * * @param mm Pointeur vers le gestionnaire à initialiser.
  * @return true en cas de succès, false si l'allocation échoue.
  */
-bool matchmaking_manager_init(MatchmakingManager *mm);
+bool matchmaking_manager_init(MatchmakingManager *mm, WorkerManager *wm);
 
 
 /**
@@ -62,10 +65,10 @@ bool matchmaking_manager_init(MatchmakingManager *mm);
  * * @param mm Pointeur vers le gestionnaire.
  * @param type Le type de pool (ex: POOL_TOURNAMENT).
  * @param max_players La capacité maximale de la pool.
- * @param start_time Timestamp UNIX du lancement prévu (0 pour démarrer uniquement quand plein, ignoré pour POOL_OPEN).
+ * @param delay_seconds Délai en secondes avant le lancement (0 pour démarrer uniquement quand plein, ignoré pour POOL_OPEN).
  * @return L'identifiant (ID) de la nouvelle pool, ou -1 en cas d'erreur.
  */
-int matchmaking_manager_create_pool(MatchmakingManager *mm, PoolType type, int max_players, time_t start_time);
+int matchmaking_manager_create_pool(MatchmakingManager *mm, PoolType type, int max_players, int delay_seconds);
 
 /**
  * @brief Récupère une copie des pools actives dans un buffer fourni.
@@ -108,4 +111,4 @@ bool matchmaking_manager_add_winner(MatchmakingManager *mm, int user_id, int poo
  */
 void matchmaking_manager_update(MatchmakingManager *mm);
 
-#endif // CHESS_SERVER_H
+#endif
