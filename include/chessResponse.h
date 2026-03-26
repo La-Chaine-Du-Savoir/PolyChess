@@ -31,9 +31,16 @@ typedef struct {
     bool success;
 } movePieceResponseContent;
 
+typedef struct {
+    bool success;
+} abandonGameResponseContent;
+
 typedef union {
     registerResponseContent register_content;
     loginResponseContent login_content;
+    joinGameRoomResponseContent join_game_content;
+    movePieceResponseContent move_piece_content;
+    abandonGameResponseContent abandon_game_content;
 }chessResponseContent;
 
 typedef struct {

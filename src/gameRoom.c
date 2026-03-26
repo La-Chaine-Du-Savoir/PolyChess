@@ -38,20 +38,21 @@ void gameroom_terminate(GameRoom *game_room) {
     }   
 }
 
-void gameroom_add_viewer(GameRoom *game_room, int *viewer_id) {
+bool gameroom_add_viewer(GameRoom* game_room, int* viewer_id) {
     bool result = list_append(&game_room->viewers, viewer_id);
     if (!result) {
         LOG("Failed to add viewer: could not append to the list");
     }
+    return result;
 }
 
 
-
-void gameroom_remove_viewer(GameRoom *game_room, int *viewer_id){
+bool gameroom_remove_viewer(GameRoom* game_room, int* viewer_id){
     bool result = list_remove(&game_room->viewers, viewer_id);
     if (!result) {
         LOG("Failed to remove viewer: inexistant viewer or list error");
     }
+    return result;
 }
 
 int gameroom_accept_request(GameRoom *game_room, chessRequest *req, struct sockaddr *client_addr, socklen_t *addr_len){
@@ -81,9 +82,22 @@ int gameroom_accept_request(GameRoom *game_room, chessRequest *req, struct socka
     return client_socket;
 }
 
-static void handle_join_game_room(GameRoom *game_room, const registerRequestContent *data, chessResponse *res) {}
-static void handle_abandon_game(GameRoom *game_room, const registerRequestContent *data, chessResponse *res) {}
-static void handle_move_piece(GameRoom *game_room, const registerRequestContent *data, chessResponse *res) {}
+static void handle_join_game_room(GameRoom *game_room, const joinGameRoomRequestContent *data, chessResponse *res)
+{
+    // Ajout à la liste de diffusion lors de la connexion initial au salon de jeu
+    res->content.join_game_content.success = gameroom_add_viewer(game_room, &data->user_id);
+
+    if (res->content.join_game_content.success &&
+        (data->user_id == game_room->white_player_id || data->user_id == game_room->black_player_id))
+    {
+        game_room->player_connected_counter ++;
+    }
+    res->type = RES_JOIN_GAME_ROOM;
+}
+
+static void handle_abandon_game(GameRoom *game_room, const abandonGameRequestContent *data, chessResponse *res) {}
+
+static void handle_move_piece(GameRoom *game_room, const movePieceRequestContent *data, chessResponse *res) {}
 
 static void handle_bad_request(chessResponse *res) {
     res->type = RES_BAD_REQUEST;
@@ -100,13 +114,13 @@ void chess_server_process_request(GameRoom *game_room, const chessRequest *req, 
 
     switch (req->type){
         case REQ_JOIN_GAME_ROOM:
-            handle_join_game_room(game_room, &req->content.login_content, res);
+            handle_join_game_room(game_room, &req->content.join_game_content, res);
             break;
         case REQ_ABANDON_GAME:
-            handle_abandon_game(game_room, &req->content.login_content, res);
+            handle_abandon_game(game_room, &req->content.abandon_game_content, res);
             break;
         case REQ_MOVE_PIECE:
-            handle_move_piece(game_room, &req->content.login_content, res);
+            handle_move_piece(game_room, &req->content.move_piece_content, res);
             break;
         case REQ_BAD_REQUEST:
             handle_bad_request(res);
