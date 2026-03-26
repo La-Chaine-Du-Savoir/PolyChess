@@ -19,6 +19,7 @@ typedef struct {
     ChessBoard *board;                            /**< Pointeur vers l'état actuel de l'échiquier */
     int socket;                         /**< Descripteur de socket du salon */
     struct sockaddr_in *address;              /**< Pointeur vers la structure d'adresse réseau du salon */
+    int player_connected_counter;    /**< compteur des joueurs connectés pour le timeout */
 } GameRoom;
 
 /**
@@ -37,17 +38,19 @@ void gameroom_terminate(GameRoom *game_room);
 
 /**
  * @brief Ajoute un nouveau joueur à la liste globale du salon (en tant que spectateur par défaut).
-* @param game_room Pointeur vers le salon de jeu.
+ * * @param game_room Pointeur vers le salon de jeu.
  * * @param viewer_id Joueur à ajouter
+ * @return True si l'opération a réussi, False sinon
  */
-void gameroom_add_viewer(GameRoom *game_room, int *viewer_id);
+bool gameroom_add_viewer(GameRoom* game_room, int* viewer_id);
 
 /**
  * @brief Retire un joueur de la liste du salon et libère sa place.
  * * @param game_room Pointeur vers le salon de jeu.
  * * @param viewer_id Joueur à enlever
+ * @return True si l'opération a réussi, False sinon
  */
-void gameroom_remove_viewer(GameRoom *game_room, int *viewer_id);
+bool gameroom_remove_viewer(GameRoom* game_room, int* viewer_id);
 
 /**
  * @brief Attend une connexion client et lit la requête entrante.

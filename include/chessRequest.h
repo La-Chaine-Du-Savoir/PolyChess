@@ -22,6 +22,15 @@ typedef struct {
     int user_id;
 } joinGameRoomRequestContent;
 
+typedef struct{
+    int user_id;
+} abandonGameRequestContent;
+
+typedef struct
+{
+    int user_id;
+} movePieceRequestContent;
+
 typedef enum {
     WORKER_FAILURE,
     PLAYER_NOT_CONNECTED,
@@ -37,6 +46,9 @@ typedef struct {
 typedef union {
     registerRequestContent register_content;
     loginRequestContent login_content;
+    joinGameRoomRequestContent join_game_content;
+    abandonGameRequestContent abandon_game_content;
+    movePieceRequestContent move_piece_content;
 }chessRequestContent;
 
 typedef struct {
