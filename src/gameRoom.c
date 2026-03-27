@@ -52,26 +52,70 @@ void gameroom_init(GameRoom *game_room, int white_player_id, int black_player_id
 }
 
 void gameroom_terminate(GameRoom *game_room) {
-    board_free(game_room->board);
     if(game_room->socket > -1){
         CHECK(close(game_room->socket), "gameroom socket closing failed");
     }   
 }
 
 bool gameroom_add_viewer(GameRoom* game_room, int* viewer_id) {
-    bool result = list_append(&game_room->viewers, viewer_id);
+    ViewerInfo new_viewer = {0};
+    new_viewer.user_id = *viewer_id;
+
+    bool result = list_append(&game_room->viewers, &new_viewer);
+
     if (!result) {
         LOG("Failed to add viewer: could not append to the list");
     }
     return result;
 }
 
+bool gameroom_update_viewer(GameRoom* game_room, ViewerInfo* updated_viewer) {
+    if (game_room == NULL || updated_viewer == NULL) return false;
 
-bool gameroom_remove_viewer(GameRoom* game_room, int* viewer_id){
-    bool result = list_remove(&game_room->viewers, viewer_id);
-    if (!result) {
-        LOG("Failed to remove viewer: inexistant viewer or list error");
+    List *l = &game_room->viewers;
+    size_t i = 0;
+    bool found = false;
+
+    while (i < l->length && !found) {
+        ViewerInfo *current_viewer = (ViewerInfo *)((char *)l->tab + (i * l->element_size));
+
+        if (current_viewer->user_id == updated_viewer->user_id) {
+            *current_viewer = *updated_viewer;
+            found = true;
+        }
+
+        i++;
     }
+
+    if (!found) {
+        LOG("Failed to update viewer: viewer_id %d not found", updated_viewer->user_id);
+    }
+
+    return found; // true si mis à jour, false sinon
+}
+
+bool gameroom_remove_viewer(GameRoom* game_room, int* viewer_id) {
+    if (game_room == NULL || viewer_id == NULL) return false;
+
+    List *l = &game_room->viewers;
+    size_t i = 0;
+    bool found = false;
+    bool result = false;
+
+    while (i < l->length && !found) {
+        ViewerInfo *viewer = (ViewerInfo *)((char *)l->tab + (i * l->element_size));
+
+        if (viewer->user_id == *viewer_id) {
+            result = list_pop(l, NULL, (int)i);
+            found = true;
+        }
+        i++;
+    }
+
+    if (!found) {
+        LOG("Failed to remove viewer: viewer_id %d not found", *viewer_id);
+    }
+
     return result;
 }
 
@@ -102,20 +146,39 @@ int gameroom_accept_request(GameRoom *game_room, chessRequest *req, struct socka
     return client_socket;
 }
 
+static void broadcast_message(char *message)
+{
+
+}
+
 static void handle_join_game_room(GameRoom *game_room, const joinGameRoomRequestContent *data, chessResponse *res)
 {
     // Ajout à la liste de diffusion lors de la connexion initial au salon de jeu
     res->content.join_game_content.success = gameroom_add_viewer(game_room, &data->user_id);
 
-    if (res->content.join_game_content.success &&
-        (data->user_id == game_room->white_player_id || data->user_id == game_room->black_player_id))
+    if (res->content.join_game_content.success)
     {
-        game_room->player_connected_counter ++;
+        if (data->user_id == game_room->white_player_id || data->user_id == game_room->black_player_id)
+        {
+            game_room->player_connected_counter ++;
+        }
+
+        res->content.join_game_content.chat_udp_port = ntohs(game_room->chat_broadcast_addr.sin_port);
+        res->content.join_game_content.board_udp_port = ntohs(game_room->board__broadcast_addr.sin_port);
+
+        LOG("Joueur %d a rejoint. Ports assignés -> TCP:%d, ChatUDP:%d, BoardUDP:%d",
+            data->user_id,
+            res->content.join_game_content.chat_udp_port,
+            res->content.join_game_content.board_udp_port);
+
     }
     res->type = RES_JOIN_GAME_ROOM;
 }
 
-static void handle_abandon_game(GameRoom *game_room, const abandonGameRequestContent *data, chessResponse *res) {}
+static void handle_abandon_game(GameRoom *game_room, const abandonGameRequestContent *data, chessResponse *res)
+{
+
+}
 
 static void handle_move_piece(GameRoom *game_room, const movePieceRequestContent *data, chessResponse *res) {}
 
