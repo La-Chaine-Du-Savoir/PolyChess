@@ -25,6 +25,8 @@ typedef registerResponseContent loginResponseContent;
 
 typedef struct {
     bool success;
+    int chat_udp_port;
+    int board_udp_port;
 } joinGameRoomResponseContent;
 
 typedef struct {
