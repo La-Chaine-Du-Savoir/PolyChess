@@ -18,17 +18,37 @@ void gameroom_socket_init(GameRoom *game_room) {
     CHECK(bind(dS, (struct sockaddr*)&ad, sizeof(ad)), "gameroom socket bind failed");
     socklen_t len = sizeof(ad);
     CHECK(getsockname(dS, (struct sockaddr *)&ad, &len), "gameroom getsockname failed");
-    *game_room->address = ad;
+    game_room->address = ad;
     game_room->socket = dS;
     CHECK(listen(game_room->socket, 7), "gameroom socket listen failed") ;
 }
 
+void gameroom_udp_socket_init(int *udp_socket, struct sockaddr_in *udp_address, const char *error_msg) {
+    int sock = CHECK(socket(PF_INET, SOCK_DGRAM, 0), error_msg);
+
+    struct sockaddr_in ad;
+    memset(&ad, 0, sizeof(ad));
+    ad.sin_family = AF_INET;
+    ad.sin_addr.s_addr = INADDR_ANY;
+    ad.sin_port = htons(0);
+
+    CHECK(bind(sock, (struct sockaddr*)&ad, sizeof(ad)), "UDP bind failed");
+
+    socklen_t len = sizeof(ad);
+    CHECK(getsockname(sock, (struct sockaddr *)&ad, &len), "UDP getsockname failed");
+
+    *udp_socket = sock;
+    *udp_address = ad;
+}
 
 void gameroom_init(GameRoom *game_room, int white_player_id, int black_player_id) {
-    board_init(game_room->board);
+    board_setup_classic(game_room->board);
     game_room->white_player_id = white_player_id;
     game_room->black_player_id = black_player_id;
     gameroom_socket_init(game_room);
+
+    gameroom_udp_socket_init(&game_room->chat_udp_socket, &game_room->chat_broadcast_addr, "Chat UDP socket creation failed");
+    gameroom_udp_socket_init(&game_room->board_udp_socket, &game_room->board__broadcast_addr, "Board UDP socket creation failed");
 }
 
 void gameroom_terminate(GameRoom *game_room) {
