@@ -2,7 +2,7 @@
 #define GAME_ROOM_H
 
 #include <bits/socket.h>
-
+#include <netinet/in.h>
 #include "chessBoard.h"
 #include "chessRequest.h"
 #include "chessResponse.h"
@@ -13,14 +13,37 @@
  * les joueurs actifs et les spectateurs.
  */
 typedef struct {
-    int white_player_id;                          /**< Id du joueur blanc */
-    int black_player_id;                          /**< Id du joueur noir */
-    List viewers;                               /**< liste contenant tous les ids des joueurs présents dans le salon (joueurs + spectateurs) */
-    ChessBoard *board;                            /**< Pointeur vers l'état actuel de l'échiquier */
-    int socket;                         /**< Descripteur de socket du salon */
-    struct sockaddr_in *address;              /**< Pointeur vers la structure d'adresse réseau du salon */
+    int game_room_id;                        /**< Id du salon de jeu */
+    int white_player_id;                     /**< Id du joueur blanc */
+    int black_player_id;                     /**< Id du joueur noir */
+    List viewers;                            /**< liste contenant tous les ids des joueurs présents dans le salon (joueurs + spectateurs) */
+    ChessBoard *board;                       /**< Pointeur vers l'état actuel de l'échiquier */
+
+    int socket;                              /**< Descripteur de socket du salon */
+    struct sockaddr_in address;              /**< Adresse réseau du salon */
+
+    int chat_udp_socket;                     /**< Descripteur de socket du chat */
+    struct sockaddr_in chat_broadcast_addr;  /**< Adresse réseau du chat */
+
+    int board_udp_socket;                    /**< Descripteur de socket de diffusion du match en temp réel */
+    struct sockaddr_in board__broadcast_addr;/**< Adresse réseau de la diffusion */
+
     int player_connected_counter;    /**< compteur des joueurs connectés pour le timeout */
 } GameRoom;
+
+/**
+ * @brief Représente un joueur ou spectateur dans le salon et stocke
+ * ses coordonnées réseau pour l'envoi de paquets UDP.
+ */
+typedef struct {
+    int user_id;                          /**< Identifiant unique du joueur */
+
+    struct sockaddr_in chat_udp_address;  /**< IP et Port public pour envoyer le chat */
+    bool chat_ready;                      /**< true si le serveur a reçu le packet d'initialisation sur le port chat */
+
+    struct sockaddr_in board_udp_address; /**< IP et Port public pour envoyer le plateau */
+    bool board_ready;                     /**< true si le serveur a reçu le packet d'initialisation sur le port plateau */
+} ViewerInfo;
 
 /**
  * @brief Initialise un salon de jeu avec ses paramètres par défaut.
@@ -45,10 +68,18 @@ void gameroom_terminate(GameRoom *game_room);
 bool gameroom_add_viewer(GameRoom* game_room, int* viewer_id);
 
 /**
+ * @brief Met à jour les informations d'un joueur existant dans la liste du salon.
+ * * @param game_room Pointeur vers le salon de jeu.
+ * @param updated_viewer Pointeur vers la structure ViewerInfo contenant les nouvelles données
+ * @return True si le joueur a été trouvé et mis à jour, False s'il est introuvable ou en cas d'erreur.
+ */
+bool gameroom_update_viewer(GameRoom* game_room, ViewerInfo* updated_viewer);
+
+/**
  * @brief Retire un joueur de la liste du salon et libère sa place.
  * * @param game_room Pointeur vers le salon de jeu.
  * * @param viewer_id Joueur à enlever
- * @return True si l'opération a réussi, False sinon
+ * @return True si le joueur a été trouvé et supprimé, False s'il est introuvable ou en cas d'erreur.
  */
 bool gameroom_remove_viewer(GameRoom* game_room, int* viewer_id);
 
