@@ -201,9 +201,56 @@ void gameroom_handle_udp_hello(GameRoom *game_room, int udp_socket, UdpChannel c
     }
 }
 
-static void broadcast_message(char *message)
-{
 
+static void broadcast_message(GameRoom *game_room, char *msg)
+{
+    if (game_room == NULL || msg == NULL) return;
+
+    size_t msg_len = strlen(msg);
+    List *l = &game_room->viewers;
+    ViewerInfo viewer;
+
+    for (size_t i = 0; i < l->length; i++) {
+        if (list_get(l, &viewer, (int)i)) {
+            if (viewer.chat_ready) {
+                ssize_t bytes_sent = sendto(game_room->chat_udp_socket, msg, msg_len, 0,
+                                            (struct sockaddr *)&viewer.chat_udp_address,
+                                            sizeof(viewer.chat_udp_address));
+
+                if (bytes_sent < 0) {
+                    LOG("Avertissement : Échec d'envoi UDP (Chat) au joueur %d", viewer.user_id);
+                }
+            }
+        }
+    }
+}
+
+
+static void broadcast_board(GameRoom *game_room)
+{
+    if (game_room == NULL || game_room->board == NULL) return;
+
+    size_t data_size = sizeof(ChessBoard);
+
+    List *l = &game_room->viewers;
+    ViewerInfo viewer;
+
+    for (size_t i = 0; i < l->length; i++) {
+        if (list_get(l, &viewer, (int)i)) {
+            if (viewer.board_ready) {
+                ssize_t bytes_sent = sendto(game_room->board_udp_socket,
+                                            game_room->board,
+                                            data_size,
+                                            0,
+                                            (struct sockaddr *)&viewer.board_udp_address,
+                                            sizeof(viewer.board_udp_address));
+
+                if (bytes_sent < 0) {
+                    LOG("Avertissement : Échec d'envoi UDP (Plateau) au joueur %d", viewer.user_id);
+                }
+            }
+        }
+    }
 }
 
 static void handle_join_game_room(GameRoom *game_room, const joinGameRoomRequestContent *data, chessResponse *res)
