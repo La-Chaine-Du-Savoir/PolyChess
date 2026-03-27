@@ -96,6 +96,18 @@ bool list_get(List *l, void *buffer, int index) {
     return true;
 }
 
+void *list_get_pointer(List *l, int index) {
+    if (l == NULL || l->tab == NULL) {
+        return NULL;
+    }
+
+    if (index < 0 || (size_t)index >= l->length) {
+        return NULL;
+    }
+
+    return (char *)l->tab + (index * l->element_size);
+}
+
 bool list_set(List *l, void *value, int index) {
     if (l == NULL || value == NULL || index < 0 || (size_t)index >= l->length) {
         return false;
