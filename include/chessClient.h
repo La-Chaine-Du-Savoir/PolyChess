@@ -5,13 +5,15 @@
 #include <arpa/inet.h>
 #include "chessRequest.h"
 #include "chessResponse.h"
+#include <netinet/in.h>
 
 
 // Structure qui contient les infos de connexion au serveur
 // Comme le serveur ferme la connexion après chaque requête, on stocke que l'IP et le port, pas le socket lui-même
 typedef struct {
-    char server_ip[16]; // Car une IPV4 a 15 char + \0 pour le char de fin
-    int port;
+    struct sockaddr_in server_addr;
+    int current_user_id; // -1 si personne co
+    char current_username[30];
 } chessClient;
 
 
@@ -19,10 +21,11 @@ typedef struct {
 void chess_client_init(chessClient *client, const char *server_ip, int port);
 
 
+// Envoie une requête LOGIN
 // Renvoie true ssi la connexion est réussie
 bool chess_client_login(chessClient *client, const char *username, const char *password, int *out_user_id);
 
-
+// envoie une requête REGISTER
 // renvoie true ssi l'inscription est réussie
 bool chess_client_register(chessClient *client, const char *username, const char *password, int *out_user_id);
 
