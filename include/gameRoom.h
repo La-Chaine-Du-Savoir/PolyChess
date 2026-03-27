@@ -126,6 +126,22 @@ void chess_server_process_request(GameRoom *game_room, const chessRequest *req, 
  */
 void gameroom_handle_udp_hello(GameRoom *game_room, int udp_socket, UdpChannel channel);
 
+
+/**
+ * @brief Diffuse un message de chat à tous les joueurs prêts dans le salon.
+ * @param game_room Pointeur vers le salon.
+ * @param msg Le message sous forme de chaîne de caractères (null-terminated).
+ */
+static void broadcast_message(GameRoom *game_room, char *msg);
+
+
+/**
+ * @brief Diffuse l'état actuel de l'échiquier à tous les joueurs prêts.
+ * @param game_room Pointeur vers le salon.
+ */
+static void broadcast_board(GameRoom *game_room);
+
+
 /**
  * @brief Cherche un joueur dans la liste du salon par son ID.
  * @param game_room Pointeur vers le salon.
