@@ -46,6 +46,22 @@ typedef struct {
 } ViewerInfo;
 
 /**
+ * @brief Identifie le canal UDP concerné.
+ */
+typedef enum {
+    CHANNEL_CHAT,
+    CHANNEL_BOARD
+} UdpChannel;
+
+/**
+ * @brief Structure du tout premier paquet envoyé par le client sur chaque port UDP
+ * pour initialiser le routage NAT.
+ */
+typedef struct {
+    int user_id;
+} UdpHelloPacket;
+
+/**
  * @brief Initialise un salon de jeu avec ses paramètres par défaut.
  * * @param game_room Pointeur vers le salon de jeu à initialiser.
  * @param white_player_id
@@ -100,6 +116,23 @@ int gameroom_accept_request(GameRoom *game_room, chessRequest *req, struct socka
  * @param res Pointeur vers la structure de réponse à remplir par la fonction.
  */
 void chess_server_process_request(GameRoom *game_room, const chessRequest *req, chessResponse *res);
+
+/**
+ * @brief Écoute sur un socket UDP, intercepte le paquet HELLO d'un client,
+ * et met à jour ses coordonnées réseau publiques dans le salon.
+ * * @param game_room Pointeur vers le salon de jeu.
+ * @param udp_socket Le descripteur du socket à lire.
+ * @param channel Le canal correspondant à ce socket (Chat ou Plateau).
+ */
+void gameroom_handle_udp_hello(GameRoom *game_room, int udp_socket, UdpChannel channel);
+
+/**
+ * @brief Cherche un joueur dans la liste du salon par son ID.
+ * @param game_room Pointeur vers le salon.
+ * @param viewer_id L'ID du joueur à chercher.
+ * @return L'index du joueur dans la liste, ou -1 s'il est introuvable.
+ */
+int gameroom_index_of_viewer(GameRoom* game_room, int viewer_id);
 
 /**
  * @brief Vérifie si le salon a atteint sa capacité maximale.
