@@ -5,7 +5,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-
 #include "chessBoard.h"
 
 
@@ -91,7 +90,7 @@ bool gameroom_update_viewer(GameRoom* game_room, ViewerInfo* updated_viewer) {
         LOG("Failed to update viewer: viewer_id %d not found", updated_viewer->user_id);
     }
 
-    return found; // true si mis à jour, false sinon
+    return found;
 }
 
 bool gameroom_remove_viewer(GameRoom* game_room, int* viewer_id) {
@@ -144,6 +143,62 @@ int gameroom_accept_request(GameRoom *game_room, chessRequest *req, struct socka
     }
 
     return client_socket;
+}
+
+
+int gameroom_index_of_viewer(GameRoom* game_room, int viewer_id) {
+    if (game_room == NULL) return -1;
+
+    List *l = &game_room->viewers;
+    size_t i = 0;
+    int found_index = -1;
+
+    while (i < l->length && found_index == -1) {
+        ViewerInfo *v = (ViewerInfo *)((char *)l->tab + (i * l->element_size));
+
+        if (v->user_id == viewer_id) {
+            found_index = (int)i;
+        }
+        i++;
+    }
+
+    return found_index;
+}
+
+void gameroom_handle_udp_hello(GameRoom *game_room, int udp_socket, UdpChannel channel) {
+    if (game_room == NULL || udp_socket < 0) return;
+
+    struct sockaddr_in client_addr;
+    socklen_t addr_len = sizeof(client_addr);
+    UdpHelloPacket hello_pkt;
+
+    ssize_t bytes_received = CHECK(recvfrom(udp_socket, &hello_pkt, sizeof(hello_pkt), 0,
+                                      (struct sockaddr*)&client_addr, &addr_len), "UDP port recvfrom failed");
+
+    if (bytes_received == sizeof(UdpHelloPacket)) {
+        int index = CHECK(gameroom_index_of_viewer(game_room, hello_pkt.user_id),"Paquet HELLO ignoré : joueur introuvable (index -1)");
+
+        ViewerInfo viewer;
+        if (list_get(&game_room->viewers, &viewer, index)) {
+            if (channel == CHANNEL_CHAT) {
+                viewer.chat_udp_address = client_addr;
+                viewer.chat_ready = true;
+                LOG("Canal CHAT prêt pour le joueur %d", viewer.user_id);
+            }
+            else if (channel == CHANNEL_BOARD) {
+                viewer.board_udp_address = client_addr;
+                viewer.board_ready = true;
+                LOG("Canal PLATEAU prêt pour le joueur %d", viewer.user_id);
+            }
+
+            list_set(&game_room->viewers, &viewer, index);
+        }
+        else {
+            LOG("Failed to find a viewer with index %d", index);
+        }
+    } else if (bytes_received > 0) {
+        LOG("Paquet UDP ignoré (taille incorrecte)");
+    }
 }
 
 static void broadcast_message(char *message)
