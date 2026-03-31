@@ -279,10 +279,33 @@ static void handle_join_game_room(GameRoom *game_room, const joinGameRoomRequest
 
 static void handle_abandon_game(GameRoom *game_room, const abandonGameRequestContent *data, chessResponse *res)
 {
+    int winner_id = -1;
+
+    if (data->user_id == game_room->white_player_id) {
+        winner_id = game_room->black_player_id;
+    }
+    else if (data->user_id == game_room->black_player_id) {
+        winner_id = game_room->white_player_id;
+    }
+    else {
+        LOG("Avertissement : Le spectateur %d a essayé d'abandonner.", data->user_id);
+        res->type = RES_BAD_REQUEST;
+        return;
+    }
+
+    char msg[128];
+    snprintf(msg, sizeof(msg), "Le joueur %d a abandonné la partie. Victoire du joueur %d !",
+             data->user_id, winner_id);
+    broadcast_message(game_room, msg);
+
+    res->type = RES_ABANDON_GAME;
+    res->content.abandon_game_content.success = true;
 
 }
 
-static void handle_move_piece(GameRoom *game_room, const movePieceRequestContent *data, chessResponse *res) {}
+static void handle_move_piece(GameRoom *game_room, const movePieceRequestContent *data, chessResponse *res) {
+
+}
 
 static void handle_bad_request(chessResponse *res) {
     res->type = RES_BAD_REQUEST;

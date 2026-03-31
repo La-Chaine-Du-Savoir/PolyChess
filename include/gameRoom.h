@@ -64,8 +64,8 @@ typedef struct {
 /**
  * @brief Initialise un salon de jeu avec ses paramètres par défaut.
  * * @param game_room Pointeur vers le salon de jeu à initialiser.
- * @param white_player_id
- * @param black
+ * @param white_player_id Id du joueur blanc
+ * @param black_player_id Id du joueur noir
  */
 void gameroom_init(GameRoom *game_room, int white_player_id, int black_player_id);
 
@@ -149,12 +149,6 @@ static void broadcast_board(GameRoom *game_room);
  * @return L'index du joueur dans la liste, ou -1 s'il est introuvable.
  */
 int gameroom_index_of_viewer(GameRoom* game_room, int viewer_id);
-
-/**
- * @brief Vérifie si le salon a atteint sa capacité maximale.
- * @return 1 (vrai) si plein, 0 (faux) sinon.
- */
-int gameroom_is_full(GameRoom *game_room);
 
 
 #endif
