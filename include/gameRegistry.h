@@ -24,11 +24,13 @@ bool game_registry_init(GameRegistry *gm);
 
 bool game_registry_add_game(GameRegistry *gm, Game game);
 
-bool game_registry_remove_by_id(GameRegistry *gm, Game out_game, int id);
+bool game_registry_remove_by_id(GameRegistry *gm, Game *out_game, int id);
 
 bool game_registry_get_by_id(GameRegistry *gm, Game *out_game, int id);
 
-bool game_registry_get_by_player_id(GameRegistry *gm, Game out_game, int player_id);
+bool game_registry_get_by_player_id(GameRegistry *gm, Game *out_game, int player_id);
+
+int game_registry_get_n_lasts(GameRegistry *gm, Game *buffer_games, size_t n);
 
 void game_registry_free(GameRegistry *gm);
 
