@@ -1,0 +1,35 @@
+#ifndef GAME_REGISTRY
+#define GAME_REGISTRY
+
+#include "list.h"
+#include <netinet/in.h>
+#include <pthread.h>
+
+typedef struct {
+    int id;
+    int white_id;
+    char white_username[30];
+    int black_id;
+    char black_username[30];
+    struct sockaddr_storage game_room_address;
+} Game;
+
+typedef struct {
+    List games;
+    pthread_mutex_t mutex;
+} GameRegistry;
+
+
+bool game_registry_init(GameRegistry *gm);
+
+bool game_registry_add_game(GameRegistry *gm, Game game);
+
+bool game_registry_remove_by_id(GameRegistry *gm, Game out_game, int id);
+
+bool game_registry_get_by_id(GameRegistry *gm, Game *out_game, int id);
+
+bool game_registry_get_by_player_id(GameRegistry *gm, Game out_game, int player_id);
+
+void game_registry_free(GameRegistry *gm);
+
+#endif

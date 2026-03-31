@@ -1,0 +1,101 @@
+#include "gameRegistry.h"
+#include <string.h>
+#include <stdlib.h>
+
+bool game_registry_init(GameRegistry *gm) {
+    if (gm == NULL) return false;
+    
+    list_init(&gm->games, sizeof(Game)); 
+
+    if (pthread_mutex_init(&gm->mutex, NULL) != 0) {
+        list_free(&gm->games);
+        return false;
+    }
+    return true;
+}
+
+bool game_registry_add_game(GameRegistry *gm, Game game) {
+    pthread_mutex_lock(&gm->mutex);
+    
+    bool success = list_append(&gm->games, &game);
+    
+    pthread_mutex_unlock(&gm->mutex);
+    return success;
+}
+
+bool game_registry_remove_by_id(GameRegistry *gm, Game *out_game, int id) {
+    pthread_mutex_lock(&gm->mutex);
+    
+    bool found = false;
+    Game buffer;
+    int i = 0;
+    while(i < gm->games.length && !found){
+        list_get(&gm->games, &buffer, i);
+        if(buffer.id == id){ found = false; }
+        else{ i++; }
+    }
+
+    if(found){
+        list_pop(&gm->games, out_game, i);
+
+        if(out_game != NULL){
+            memcpy(out_game, &buffer, sizeof(Game));
+        }
+    }
+    pthread_mutex_unlock(&gm->mutex);
+    return found;
+}
+
+bool game_registry_get_by_id(GameRegistry *gm, Game *out_game, int id){
+    if( out_game == NULL){ return false; }
+
+    pthread_mutex_lock(&gm->mutex);
+    
+    bool found = false;
+    Game buffer;
+    int i = 0;
+    while(i < gm->games.length && !found){
+        list_get(&gm->games, &buffer, i);
+        if(buffer.id == id){ found = false; }
+        else{ i++; }
+    }
+
+    if(found){
+        memcpy(out_game, &buffer, sizeof(Game));
+    }
+    
+    pthread_mutex_unlock(&gm->mutex);
+    return found;
+}
+
+bool game_registry_get_by_player_id(GameRegistry *gm, Game *out_game, int player_id) {
+    if( out_game == NULL){ return false; }
+
+    pthread_mutex_lock(&gm->mutex);
+    
+    bool found = false;
+    Game buffer;
+    int i = 0;
+    while(i < gm->games.length && !found){
+        list_get(&gm->games, &buffer, i);
+        if(buffer.black_id == player_id || buffer.white_id == player_id){ found = false; }
+        else{ i++; }
+    }
+
+    if(found){
+        memcpy(out_game, &buffer, sizeof(Game));
+    }
+    
+    pthread_mutex_unlock(&gm->mutex);
+    return found;
+}
+
+
+void game_registry_free(GameRegistry *gm) {
+    pthread_mutex_lock(&gm->mutex);
+    
+    list_free(&gm->games);
+    
+    pthread_mutex_unlock(&gm->mutex);
+    pthread_mutex_destroy(&gm->mutex);
+}
