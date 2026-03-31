@@ -1,5 +1,6 @@
 #ifndef CHESS_REQUEST_H
 #define CHESS_REQUEST_H
+#include "chessBoard.h"
 
 typedef enum {
     REQ_REGISTER,
@@ -29,6 +30,7 @@ typedef struct{
 typedef struct
 {
     int user_id;
+    Move move;
 } movePieceRequestContent;
 
 typedef enum {

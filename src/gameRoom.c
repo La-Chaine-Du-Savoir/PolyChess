@@ -304,7 +304,16 @@ static void handle_abandon_game(GameRoom *game_room, const abandonGameRequestCon
 }
 
 static void handle_move_piece(GameRoom *game_room, const movePieceRequestContent *data, chessResponse *res) {
+    if (board_piece_has_moves(game_room->board,data->move.from)) {
 
+    }
+    else {
+        char msg[128];
+        snprintf(msg, sizeof(msg), "La pièce sd n'a pas de mouvements", data->move.from);
+        res->type = RES_MOVE_PIECE;
+        res->content.move_piece_content.success = false;
+        res->content.move_piece_content.return_message = "";
+    }
 }
 
 static void handle_bad_request(chessResponse *res) {

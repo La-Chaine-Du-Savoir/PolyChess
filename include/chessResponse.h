@@ -29,8 +29,15 @@ typedef struct {
     int board_udp_port;
 } joinGameRoomResponseContent;
 
+typedef enum {
+    NO_MOVE,
+    BAD_MOVE,
+    MOVE_PLAYED,
+} MoveResponseType;
+
 typedef struct {
     bool success;
+    MoveResponseType move_response;
 } movePieceResponseContent;
 
 typedef struct {
