@@ -58,3 +58,37 @@ void chess_client_init(chessClient *client, const char *server_ip, int port) {
         fprintf(stderr, "Client: IP serveur invalide (%s)\n", server_ip);
     }
 }
+
+bool chess_client_login(chessClient *client, const char *username, const char *password, int *out_user_id) {
+    chessRequest req;
+    chessResponse res;
+
+    // on clean la structure
+    memset(&req, 0, sizeof(chessRequest));
+    
+    // préparation de la requête
+    req.type = REQ_LOGIN;
+    strncpy(req.content.login_content.username, username, sizeof(req.content.login_content.username) - 1);
+    strncpy(req.content.login_content.password, password, sizeof(req.content.login_content.password) - 1);
+
+    // envoi de la requête
+    if (!send_request_and_get_response(client, &req, &res)) {
+        printf("Erreur réseau");
+        return false;
+    }
+
+    // Traitement de la réponse
+    if (res.type == RES_LOGIN && res.content.login_content.success) {
+        // Mise à jour de l'état du client
+        client->current_user_id = res.content.login_content.user_id;
+        strncpy(client->current_username, res.content.login_content.username, sizeof(client->current_username) - 1);
+        
+        // Si le pointeur a été fourni, on le remplit
+        if (out_user_id != NULL) {
+            *out_user_id = client->current_user_id;
+        }
+        return true;
+    }
+
+    return false; // Identifiants invalides
+}
