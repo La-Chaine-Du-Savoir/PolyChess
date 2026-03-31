@@ -42,3 +42,19 @@ static bool send_request_and_get_response(const chessClient *client, const chess
     close(sock);
     return true;
 }
+
+void chess_client_init(chessClient *client, const char *server_ip, int port) {
+    // Init de l'état du joueur
+    client->current_user_id = -1; // -1 = pas connecté
+    memset(client->current_username, 0, sizeof(client->current_username));     // permet de clear les valeurs qu'il y avait avant
+
+    // Préparation de l'adresse du serveur
+    memset(&client->server_addr, 0, sizeof(client->server_addr));
+    client->server_addr.sin_family = AF_INET;
+    client->server_addr.sin_port = htons(port); 
+    
+    // Convertit l'IP texte en binaire
+    if (inet_pton(AF_INET, server_ip, &client->server_addr.sin_addr) <= 0) {
+        fprintf(stderr, "Client: IP serveur invalide (%s)\n", server_ip);
+    }
+}
