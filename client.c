@@ -7,10 +7,18 @@ void enlever_saut_ligne(char *chaine) {
     chaine[strcspn(chaine, "\n")] = 0;
 }
 
-int main() {
+int main(int argc, char *argv[]) {
     chessClient client;
     int port_serveur = 8080;
     char ip_serveur[] = "127.0.0.1"; // localhost
+
+    // Vérification des arguments passés dans le terminal
+    if (argc == 3) {
+        // L'utilisateur a fourni une IP et un port
+        strncpy(ip_serveur, argv[1], sizeof(ip_serveur) - 1);
+        ip_serveur[sizeof(ip_serveur) - 1] = '\0'; // Sécurité pour s'assurer que la chaîne se termine bien
+        port_serveur = atoi(argv[2]); // Convertit le texte du port en entier (int)
+    }
 
     printf("TEST DU CLIENT\n");
     
