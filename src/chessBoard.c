@@ -473,6 +473,49 @@ bool board_is_valid_move(const ChessBoard* b, Move *m){
     return i<count;
 }
 
+GameState board_get_state(const ChessBoard* b) {
+    if (b == NULL) return GAME_ONGOING;
+
+    if (b->fifty_move_clock >= 100) {
+        return GAME_DRAW_50_MOVES;
+    }
+
+    bool has_legal_moves = false;
+
+    int x = 0;
+    while (x < 8 && !has_legal_moves) {
+        int y = 0;
+        while (y < 8 && !has_legal_moves) {
+            Vector2 pos = {x, y};
+            ChessPiece p;
+            if (board_get_piece(b, pos, &p) == 1 && p.color == b->turn) {
+                if (board_piece_has_moves(b, pos)) {
+                    has_legal_moves = true;
+                }
+            }
+            y++;
+        }
+        x++;
+    }
+
+    if (has_legal_moves) {
+        return GAME_ONGOING;
+    }
+
+    Vector2 king_pos = (b->turn == COLOR_WHITE) ? b->white_king_pos : b->black_king_pos;
+    if (is_square_attacked(b, king_pos, b->turn)) {
+        return GAME_CHECKMATE;
+    }
+
+    return GAME_STALEMATE;
+}
+
+Color board_get_winner(const ChessBoard* b) {
+    if (board_get_state(b) == GAME_CHECKMATE) {
+        return (b->turn == COLOR_WHITE) ? COLOR_BLACK : COLOR_WHITE;
+    }
+    return COLOR_NONE;
+}
 
 void board_print(const ChessBoard* b){
     ChessPiece piece;
