@@ -33,6 +33,7 @@ typedef enum {
     NO_MOVE,
     BAD_MOVE,
     MOVE_PLAYED,
+    BAD_PLAYER,
 } MoveResponseType;
 
 typedef struct {
