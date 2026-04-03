@@ -108,10 +108,13 @@ static void handle_join_matchmaking(chessServer *cs, const joinMatchmakingReques
     }
 
     bool isOK;
+    PlayerInfo player = {.id = data->user_id};
+    strncpy(player.username, data->username, sizeof(data->username)-1);
+    player.username[30] = 0;
     if(data->pool_type == POOL_OPEN){
-        isOK = matchmaking_manager_add_player(&cs->matchmaking_manager, data->user_id, cs->matchmaking_manager.default_pool_id);
+        isOK = matchmaking_manager_add_player(&cs->matchmaking_manager, player, cs->matchmaking_manager.default_pool_id);
     }else{
-        isOK = matchmaking_manager_add_player(&cs->matchmaking_manager, data->user_id, data->pool_id);
+        isOK = matchmaking_manager_add_player(&cs->matchmaking_manager, player, data->pool_id);
     }
 
     res->content.join_matchmaking_content.success = isOK;

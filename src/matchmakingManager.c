@@ -2,6 +2,7 @@
 #include "list.h"
 #include "utils.h"
 #include <stddef.h>
+#include <string.h>
 
 bool matchmaking_manager_init(MatchmakingManager *mm, WorkerManager *wm, GameRegistry *gr){
     mm->worker_manager = wm;
@@ -73,15 +74,16 @@ int matchmaking_manager_create_pool(MatchmakingManager *mm, PoolType type, int m
         return -1;
     }
 
-    if (!list_init(&real_pool->active_players_id, sizeof(int))){
+    // Utilisation de sizeof(PlayerInfo) au lieu de sizeof(int)
+    if (!list_init(&real_pool->active_players, sizeof(PlayerInfo))){
         pthread_mutex_destroy(&real_pool->mutex);
         list_pop(&mm->pools, NULL, mm->pools.length - 1);
         pthread_mutex_unlock(&mm->mutex_pools);
         return -1;
     }
     
-    if (!list_init(&real_pool->next_round_players_id, sizeof(int))){
-        list_free(&real_pool->active_players_id);
+    if (!list_init(&real_pool->next_round_players, sizeof(PlayerInfo))){
+        list_free(&real_pool->active_players);
         pthread_mutex_destroy(&real_pool->mutex);
         list_pop(&mm->pools, NULL, mm->pools.length - 1);
         pthread_mutex_unlock(&mm->mutex_pools);
@@ -103,8 +105,6 @@ int matchmaking_manager_get_pools(MatchmakingManager *mm, Pool *out_buffer, int 
     pthread_mutex_lock(&mm->mutex_pools);
 
     for (size_t i = 0; i < mm->pools.length && count < max_capacity; i++) {
-        // CORRECTION : On accède au pointeur et on copie les champs manuellement
-        // pour éviter de faire une copie bit-à-bit du pthread_mutex_t.
         Pool *src = (Pool *)list_get_pointer(&mm->pools, i);
         if (src) {
             out_buffer[count].id = src->id;
@@ -122,33 +122,38 @@ int matchmaking_manager_get_pools(MatchmakingManager *mm, Pool *out_buffer, int 
     return count;
 }
 
-static bool list_remove_int(List *l, int target) {
+static bool list_remove_player_by_id(List *l, int target_id, PlayerInfo *out_player) {
     if (l == NULL || list_is_empty(l)) {
         return false;
     }
 
-    int current_value;
+    PlayerInfo current_player;
 
-    for (size_t i = 0; i < l->length; i++) { // Changement de 'int i' en 'size_t i' pour matcher la longueur
-        if (list_get(l, &current_value, i)) {
-            if (current_value == target) {
-                return list_pop(l, NULL, i);
+    for (size_t i = 0; i < l->length; i++) {
+        if (list_get(l, &current_player, i)) {
+            if (current_player.id == target_id) {
+                return list_pop(l, out_player, i);
             }
         }
     }
     return false;
 }
 
-static void start_game(MatchmakingManager *mm, int user1_id, int user2_id){
+static void start_game(MatchmakingManager *mm, PlayerInfo user1, PlayerInfo user2){
     //TODO lancement partie sur un worker
     //Si réussite
     Game new_game = {0};
-    new_game.white_id = user1_id;
-    new_game.black_id = user2_id;
+    new_game.white_id = user1.id;
+    size_t max_len = sizeof(user1.username) - 1;
+    strncpy(new_game.white_username, user1.username, max_len);
+    new_game.black_id = user2.id;
+    strncpy(new_game.black_username, user2.username, max_len);
+    new_game.white_username[30] = 0;
+    new_game.black_username[30] = 0;
     game_registry_add_game(mm->game_registry, new_game);
 }
 
-bool matchmaking_manager_add_player(MatchmakingManager *mm, int user_id, int pool_id) {
+bool matchmaking_manager_add_player(MatchmakingManager *mm, PlayerInfo player, int pool_id) {
     if (!mm) return false;
     bool success = false;
 
@@ -172,19 +177,19 @@ bool matchmaking_manager_add_player(MatchmakingManager *mm, int user_id, int poo
     pthread_mutex_lock(&target_pool->mutex);
 
     if (target_pool->type == POOL_TOURNAMENT) {   
-        if (target_pool->status == PENDING && target_pool->active_players_id.length < (size_t)target_pool->max_players) {
-            success = list_append(&target_pool->active_players_id, &user_id);
+        if (target_pool->status == PENDING && target_pool->active_players.length < (size_t)target_pool->max_players) {
+            success = list_append(&target_pool->active_players, &player);
         }
     } else if (target_pool->type == POOL_OPEN) {
-        success = list_append(&target_pool->active_players_id, &user_id);
+        success = list_append(&target_pool->active_players, &player);
 
-        if (success && target_pool->active_players_id.length >= 2) {
-            int p1_id, p2_id;
+        if (success && target_pool->active_players.length >= 2) {
+            PlayerInfo p1, p2;
             
-            list_pop(&target_pool->active_players_id, &p1_id, 0);
-            list_pop(&target_pool->active_players_id, &p2_id, 0);
+            list_pop(&target_pool->active_players, &p1, 0);
+            list_pop(&target_pool->active_players, &p2, 0);
 
-            start_game(mm, p1_id, p2_id);
+            start_game(mm, p1, p2);
         }
     }
 
@@ -221,7 +226,8 @@ bool matchmaking_manager_add_winner(MatchmakingManager *mm, int user_id, int poo
 
     pthread_mutex_lock(&target_pool->mutex);
 
-    bool is_removed = list_remove_int(&target_pool->active_players_id, user_id);
+    PlayerInfo winner_info;
+    bool is_removed = list_remove_player_by_id(&target_pool->active_players, user_id, &winner_info);
 
     if (!is_removed) {
         pthread_mutex_unlock(&target_pool->mutex);
@@ -229,13 +235,13 @@ bool matchmaking_manager_add_winner(MatchmakingManager *mm, int user_id, int poo
         return false;
     }
 
-    list_append(&target_pool->next_round_players_id, &user_id);
+    // On l'ajoute à la liste du prochain tour
+    list_append(&target_pool->next_round_players, &winner_info);
 
     target_pool->matches_pending--;
 
     int new_matches_pending = target_pool->matches_pending;
-
-    int count_next_round_players = target_pool->next_round_players_id.length;
+    int count_next_round_players = target_pool->next_round_players.length;
 
     pthread_mutex_unlock(&target_pool->mutex);
     pthread_mutex_unlock(&mm->mutex_pools);
