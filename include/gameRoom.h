@@ -16,6 +16,7 @@ typedef struct {
     int game_room_id;                        /**< Id du salon de jeu */
     int white_player_id;                     /**< Id du joueur blanc */
     int black_player_id;                     /**< Id du joueur noir */
+    int winner_id;                           /**< Id du gagnant de la partie */
     List viewers;                            /**< liste contenant tous les ids des joueurs présents dans le salon (joueurs + spectateurs) */
     ChessBoard *board;                       /**< Pointeur vers l'état actuel de l'échiquier */
 
@@ -26,7 +27,7 @@ typedef struct {
     struct sockaddr_in chat_broadcast_addr;  /**< Adresse réseau du chat */
 
     int board_udp_socket;                    /**< Descripteur de socket de diffusion du match en temp réel */
-    struct sockaddr_in board__broadcast_addr;/**< Adresse réseau de la diffusion */
+    struct sockaddr_in board_broadcast_addr;/**< Adresse réseau de la diffusion */
 
     int player_connected_counter;    /**< compteur des joueurs connectés pour le timeout */
 } GameRoom;

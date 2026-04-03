@@ -44,22 +44,23 @@ void gameroom_init(GameRoom *game_room, int white_player_id, int black_player_id
     board_setup_classic(game_room->board);
     game_room->white_player_id = white_player_id;
     game_room->black_player_id = black_player_id;
+    game_room->winner_id = -1;
     gameroom_socket_init(game_room);
 
     gameroom_udp_socket_init(&game_room->chat_udp_socket, &game_room->chat_broadcast_addr, "Chat UDP socket creation failed");
-    gameroom_udp_socket_init(&game_room->board_udp_socket, &game_room->board__broadcast_addr, "Board UDP socket creation failed");
+    gameroom_udp_socket_init(&game_room->board_udp_socket, &game_room->board_broadcast_addr, "Board UDP socket creation failed");
 }
 
 void gameroom_terminate(GameRoom *game_room) {
-    if(game_room->socket > -1){
-        CHECK(close(game_room->socket), "gameroom socket closing failed");
-    }   
+    if(game_room->socket > -1) CHECK(close(game_room->socket), "gameroom socket closing failed");
+    if(game_room->chat_udp_socket > -1) CHECK(close(game_room->chat_udp_socket),"gameroom chat UDP socket closing failed");
+    if(game_room->board_udp_socket > -1) CHECK(close(game_room->board_udp_socket),"gameroom board UDP socket closing failed");
 }
 
 bool gameroom_add_viewer(GameRoom* game_room, int* viewer_id) {
+    if (gameroom_index_of_viewer(game_room, *viewer_id) != -1) return true;
     ViewerInfo new_viewer = {0};
     new_viewer.user_id = *viewer_id;
-
     bool result = list_append(&game_room->viewers, &new_viewer);
 
     if (!result) {
@@ -266,7 +267,7 @@ static void handle_join_game_room(GameRoom *game_room, const joinGameRoomRequest
         }
 
         res->content.join_game_content.chat_udp_port = ntohs(game_room->chat_broadcast_addr.sin_port);
-        res->content.join_game_content.board_udp_port = ntohs(game_room->board__broadcast_addr.sin_port);
+        res->content.join_game_content.board_udp_port = ntohs(game_room->board_broadcast_addr.sin_port);
 
         LOG("Joueur %d a rejoint. Ports assignés -> TCP:%d, ChatUDP:%d, BoardUDP:%d",
             data->user_id,
@@ -279,24 +280,17 @@ static void handle_join_game_room(GameRoom *game_room, const joinGameRoomRequest
 
 static void handle_abandon_game(GameRoom *game_room, const abandonGameRequestContent *data, chessResponse *res)
 {
-    int winner_id = -1;
-
     if (data->user_id == game_room->white_player_id) {
-        winner_id = game_room->black_player_id;
+        game_room->winner_id = game_room->black_player_id;
     }
     else if (data->user_id == game_room->black_player_id) {
-        winner_id = game_room->white_player_id;
+        game_room->winner_id = game_room->white_player_id;
     }
     else {
         LOG("Avertissement : Le spectateur %d a essayé d'abandonner.", data->user_id);
         res->type = RES_BAD_REQUEST;
         return;
     }
-
-    char msg[128];
-    snprintf(msg, sizeof(msg), "Le joueur %d a abandonné la partie. Victoire du joueur %d !",
-             data->user_id, winner_id);
-    broadcast_message(game_room, msg);
 
     res->type = RES_ABANDON_GAME;
     res->content.abandon_game_content.success = true;
@@ -338,6 +332,9 @@ static void handle_move_piece(GameRoom *game_room, const movePieceRequestContent
                 case 1:
                     res->content.move_piece_content.success = true;
                     res->content.move_piece_content.move_response = MOVE_PLAYED;
+                    // On envoie manuellement le plateau après chaque coup en plus de la routine
+                    broadcast_board(game_room);
+                    check_game_state(game_room);
                     break;
                 case -2 :
                     res->content.move_piece_content.move_response = BAD_PLAYER;
