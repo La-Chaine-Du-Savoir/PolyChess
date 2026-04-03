@@ -30,17 +30,19 @@ COMMON_OBJS = $(patsubst $(SRC_DIR)/%.c, $(BUILD_DIR)/%.o, $(COMMON_SRCS))
 
 MAIN_OBJ = $(BUILD_DIR)/main.o
 SERVER_OBJ = $(BUILD_DIR)/server.o
+CLIENT_OBJ = $(BUILD_DIR)/client.o
 
 # ===================================
 # Exécutables
 # ===================================
 CHESS_EXE = $(BUILD_DIR)/chess 
 SERVER_EXE = $(BUILD_DIR)/server
+CLIENT_EXE = $(BUILD_DIR)/client
 
 # ===================================
 # Règles principales
 # ===================================
-all: print_mode $(CHESS_EXE) $(SERVER_EXE)
+all: print_mode $(CHESS_EXE) $(SERVER_EXE) $(CLIENT_EXE)
 
 print_mode:
 	@echo "-------------------------------------------"
@@ -56,11 +58,15 @@ $(CHESS_EXE): $(MAIN_OBJ) $(COMMON_OBJS)
 $(SERVER_EXE): $(SERVER_OBJ) $(COMMON_OBJS)
 	$(CC) $^ -o $@ $(LDFLAGS)
 
+# Liaison de l'exécutable Client
+$(CLIENT_EXE): $(CLIENT_OBJ) $(COMMON_OBJS)
+	$(CC) $^ -o $@ $(LDFLAGS)
+
 # Compilation des fichiers objets depuis le dossier src/
 $(BUILD_DIR)/%.o: $(SRC_DIR)/%.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-# Compilation des fichiers objets à la racine (main.c, server.c)
+# Compilation des fichiers objets à la racine (main.c, server.c, client.c)
 $(BUILD_DIR)/%.o: %.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
