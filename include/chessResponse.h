@@ -5,8 +5,13 @@
 #include "storageManager.h"
 
 typedef enum {
+    // Serveur
     RES_LOGIN,
     RES_REGISTER,
+    RES_JOIN_MATCHMAKING,
+
+
+    // Commune
     RES_BAD_REQUEST,
     RES_UNSUPPORTED_ACTION
 } chessResponseType;
@@ -19,9 +24,14 @@ typedef struct  {
 
 typedef registerResponseContent loginResponseContent;
 
+typedef struct  {
+    bool success;
+} joinMatchmakingResponseContent;
+
 typedef union {
     registerResponseContent register_content;
     loginResponseContent login_content;
+    joinMatchmakingResponseContent join_matchmaking_content;
 }chessResponseContent;
 
 typedef struct {

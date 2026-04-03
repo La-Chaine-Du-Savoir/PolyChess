@@ -1,5 +1,6 @@
 #include "chessServer.h"
 #include "utils.h"
+#include "matchmakingManager.h"
 #include <sys/socket.h>
 #include <arpa/inet.h>
 #include <unistd.h>
@@ -9,7 +10,7 @@ bool chess_server_init(chessServer *cs, int port, char * user_storage_path){
     if (!worker_manager_init(&cs->worker_manager)){ return false; }
     if (!storage_manager_init(&cs->storage_manager, user_storage_path)){ return false; }
     if (!game_registry_init(&cs->game_registry)){ return false; }
-    if (!matchmaking_manager_init(&cs->matchmaking_manager, &cs->worker_manager, &cs->matchmaking_manager))
+    if (!matchmaking_manager_init(&cs->matchmaking_manager, &cs->worker_manager, &cs->game_registry))
 
     cs->address.sin_family = AF_INET;
     cs->address.sin_addr.s_addr = INADDR_ANY;
@@ -97,6 +98,25 @@ static void handle_register(chessServer *cs, const registerRequestContent *data,
     }
 }
 
+static void handle_join_matchmaking(chessServer *cs, const joinMatchmakingRequestContent *data, chessResponse *res){
+    res->type = RES_JOIN_MATCHMAKING;
+
+    //TODO vérification si le joueur est dans une partie ou un tournoi
+    if(game_registry_get_by_player_id(&cs->game_registry, NULL, data->user_id)){
+        res->content.join_matchmaking_content.success = false;
+        return;
+    }
+
+    bool isOK;
+    if(data->pool_type == POOL_OPEN){
+        isOK = matchmaking_manager_add_player(&cs->matchmaking_manager, data->user_id, cs->matchmaking_manager.default_pool_id);
+    }else{
+        isOK = matchmaking_manager_add_player(&cs->matchmaking_manager, data->user_id, data->pool_id);
+    }
+
+    res->content.join_matchmaking_content.success = isOK;
+}
+
 static void handle_bad_request(chessResponse *res) {
     res->type = RES_BAD_REQUEST; 
 }
@@ -116,6 +136,9 @@ void chess_server_process_request(chessServer *cs, const chessRequest *req, ches
         break;
     case REQ_REGISTER:
         handle_register(cs, &req->content.register_content, res);
+        break;
+    case REQ_JOIN_MATCHMAKING:
+        handle_join_matchmaking(cs, &req->content.join_matchmaking_content, res);
         break;
     case REQ_BAD_REQUEST:
         handle_bad_request(res);

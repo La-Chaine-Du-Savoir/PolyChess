@@ -69,8 +69,6 @@ bool game_registry_get_by_id(GameRegistry *gm, Game *out_game, int id){
 }
 
 bool game_registry_get_by_player_id(GameRegistry *gm, Game *out_game, int player_id) {
-    if( out_game == NULL){ return false; }
-
     pthread_mutex_lock(&gm->mutex);
     
     bool found = false;
@@ -82,7 +80,7 @@ bool game_registry_get_by_player_id(GameRegistry *gm, Game *out_game, int player
         else{ i++; }
     }
 
-    if(found){
+    if(found && out_game != NULL){
         memcpy(out_game, &buffer, sizeof(Game));
     }
     

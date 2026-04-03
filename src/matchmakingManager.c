@@ -139,6 +139,15 @@ static bool list_remove_int(List *l, int target) {
     return false;
 }
 
+static void start_game(MatchmakingManager *mm, int user1_id, int user2_id){
+    //TODO lancement partie sur un worker
+    //Si réussite
+    Game new_game = {0};
+    new_game.white_id = user1_id;
+    new_game.black_id = user2_id;
+    game_registry_add_game(mm->game_registry, new_game);
+}
+
 bool matchmaking_manager_add_player(MatchmakingManager *mm, int user_id, int pool_id) {
     if (!mm) return false;
     bool success = false;
@@ -175,7 +184,7 @@ bool matchmaking_manager_add_player(MatchmakingManager *mm, int user_id, int poo
             list_pop(&target_pool->active_players_id, &p1_id, 0);
             list_pop(&target_pool->active_players_id, &p2_id, 0);
 
-            //TODO Lancement d'une partie
+            start_game(mm, p1_id, p2_id);
         }
     }
 

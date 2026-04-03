@@ -1,14 +1,24 @@
 #ifndef CHESS_REQUEST_H
 #define CHESS_REQUEST_H
 
+#include "matchmakingManager.h"
+
 typedef enum {
+    // Serveur
     REQ_REGISTER,
     REQ_LOGIN,
-    REQ_JOIN_MATCH,
+    REQ_JOIN_MATCHMAKING,
+
+    // Gameroom
     REQ_MOVEMENT,
+
+    // Commune
     REQ_BAD_REQUEST
 } chessRequestType;
 
+// ------------------------------------------------------
+// -------------------- Serveur -------------------------
+// ------------------------------------------------------
 typedef struct  {
     char username[30];
     char password[50];
@@ -16,9 +26,17 @@ typedef struct  {
 
 typedef registerRequestContent loginRequestContent;
 
+typedef struct  {
+    int user_id;
+    char username[30];
+    PoolType pool_type;
+    int pool_id;
+} joinMatchmakingRequestContent;
+
 typedef union {
     registerRequestContent register_content;
     loginRequestContent login_content;
+    joinMatchmakingRequestContent join_matchmaking_content;
 }chessRequestContent;
 
 typedef struct {
