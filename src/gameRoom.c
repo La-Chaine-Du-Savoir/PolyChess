@@ -300,7 +300,32 @@ static void handle_abandon_game(GameRoom *game_room, const abandonGameRequestCon
 
     res->type = RES_ABANDON_GAME;
     res->content.abandon_game_content.success = true;
+}
 
+static void handle_leave_game_room(GameRoom *game_room, const leaveGameRoomRequestContent *data, chessResponse *res)
+{
+    if (data->user_id == game_room->white_player_id || data->user_id == game_room->black_player_id) {
+        LOG("Avertissement : Un des joueurs %d a essayé d'abandonner.", data->user_id);
+        res->type = RES_BAD_REQUEST;
+        return;
+    }
+
+    res->type = RES_LEAVE_GAME_ROOM;
+    res->content.leave_game_content.success = gameroom_remove_viewer(game_room,&data->user_id);
+}
+
+static void check_game_state(GameRoom *game_room) {
+    switch (board_get_state(game_room->board)) {
+        case GAME_CHECKMATE:
+            game_room->winner_id = board_get_winner(game_room->board) == COLOR_WHITE ? game_room->white_player_id : game_room->black_player_id;
+            break;
+        case GAME_STALEMATE:
+        case GAME_DRAW_50_MOVES:
+            game_room->winner_id = 0;
+            break;
+        default:
+            break;
+    }
 }
 
 static void handle_move_piece(GameRoom *game_room, const movePieceRequestContent *data, chessResponse *res) {
@@ -342,6 +367,9 @@ void chess_server_process_request(GameRoom *game_room, const chessRequest *req, 
     switch (req->type){
         case REQ_JOIN_GAME_ROOM:
             handle_join_game_room(game_room, &req->content.join_game_content, res);
+            break;
+        case REQ_LEAVE_GAME_ROOM:
+            handle_leave_game_room(game_room, &req->content.leave_game_content, res);
             break;
         case REQ_ABANDON_GAME:
             handle_abandon_game(game_room, &req->content.abandon_game_content, res);

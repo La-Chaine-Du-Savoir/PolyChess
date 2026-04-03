@@ -8,6 +8,7 @@ typedef enum {
     REQ_JOIN_GAME_ROOM,
     REQ_ABANDON_GAME,
     REQ_MOVE_PIECE,
+    REQ_LEAVE_GAME_ROOM,
     REQ_TERMINATE_GAME_ROOM,
     REQ_BAD_REQUEST
 } chessRequestType;
@@ -26,6 +27,10 @@ typedef struct {
 typedef struct{
     int user_id;
 } abandonGameRequestContent;
+
+typedef struct{
+    int user_id;
+} leaveGameRoomRequestContent;
 
 typedef struct
 {
@@ -50,6 +55,7 @@ typedef union {
     loginRequestContent login_content;
     joinGameRoomRequestContent join_game_content;
     abandonGameRequestContent abandon_game_content;
+    leaveGameRoomRequestContent leave_game_content;
     movePieceRequestContent move_piece_content;
 }chessRequestContent;
 

@@ -9,6 +9,7 @@ typedef enum {
     RES_REGISTER,
     RES_JOIN_GAME_ROOM,
     RES_ABANDON_GAME,
+    RES_LEAVE_GAME_ROOM,
     RES_MOVE_PIECE,
     RES_TERMINATE_GAME_ROOM,
     RES_BAD_REQUEST,
@@ -45,10 +46,15 @@ typedef struct {
     bool success;
 } abandonGameResponseContent;
 
+typedef struct {
+    bool success;
+} leaveGameRoomResponseContent;
+
 typedef union {
     registerResponseContent register_content;
     loginResponseContent login_content;
     joinGameRoomResponseContent join_game_content;
+    leaveGameRoomResponseContent leave_game_content;
     movePieceResponseContent move_piece_content;
     abandonGameResponseContent abandon_game_content;
 }chessResponseContent;
