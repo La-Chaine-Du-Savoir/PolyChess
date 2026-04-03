@@ -5,11 +5,15 @@
 #include "storageManager.h"
 #include "chessRequest.h"
 #include "chessResponse.h"
+#include "gameRegistry.h"
+#include "matchmakingManager.h"
 #include <stdbool.h>
 
 typedef struct {
     WorkerManager worker_manager;
     StorageManager storage_manager;
+    GameRegistry game_registry;
+    MatchmakingManager matchmaking_manager;
     int socket;
     struct sockaddr_in address;
 } chessServer;

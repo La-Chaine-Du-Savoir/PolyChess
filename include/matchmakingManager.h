@@ -5,6 +5,7 @@
 #include <time.h>
 #include "workerManager.h"
 #include "storageManager.h"
+#include "gameRegistry.h"
 
 /**
  * @brief Définit les différents types de règles de matchmaking.
@@ -45,6 +46,7 @@ typedef struct {
  */
 typedef struct {
     WorkerManager *worker_manager;
+    GameRegistry *game_registry;
     List pools;
     int default_pool_id;
     int next_pool_id;
@@ -55,10 +57,11 @@ typedef struct {
 /**
  * @brief Initialise le gestionnaire de matchmaking.
  * * Prépare les listes internes et crée la pool par défaut (POOL_OPEN).
- * * @param mm Pointeur vers le gestionnaire à initialiser.
+ * * @param mm Pointeur vers le gestionnaire de worker (déjà innitialisé).
+ * * @param gr Pointeur vers le registre de partie (déjà innitialisé).
  * @return true en cas de succès, false si l'allocation échoue.
  */
-bool matchmaking_manager_init(MatchmakingManager *mm, WorkerManager *wm);
+bool matchmaking_manager_init(MatchmakingManager *mm, WorkerManager *wm, GameRegistry *gr);
 
 
 /**

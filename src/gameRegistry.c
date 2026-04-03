@@ -29,7 +29,7 @@ bool game_registry_remove_by_id(GameRegistry *gm, Game *out_game, int id) {
     bool found = false;
     Game buffer;
     int i = 0;
-    while(i < gm->games.length && !found){
+    while(i < (int) gm->games.length && !found){
         list_get(&gm->games, &buffer, i);
         if(buffer.id == id){ found = false; }
         else{ i++; }
@@ -54,7 +54,7 @@ bool game_registry_get_by_id(GameRegistry *gm, Game *out_game, int id){
     bool found = false;
     Game buffer;
     int i = 0;
-    while(i < gm->games.length && !found){
+    while(i < (int) gm->games.length && !found){
         list_get(&gm->games, &buffer, i);
         if(buffer.id == id){ found = false; }
         else{ i++; }
@@ -76,7 +76,7 @@ bool game_registry_get_by_player_id(GameRegistry *gm, Game *out_game, int player
     bool found = false;
     Game buffer;
     int i = 0;
-    while(i < gm->games.length && !found){
+    while(i < (int)gm->games.length && !found){
         list_get(&gm->games, &buffer, i);
         if(buffer.black_id == player_id || buffer.white_id == player_id){ found = false; }
         else{ i++; }
@@ -88,6 +88,21 @@ bool game_registry_get_by_player_id(GameRegistry *gm, Game *out_game, int player
     
     pthread_mutex_unlock(&gm->mutex);
     return found;
+}
+
+int game_registry_get_n_lasts(GameRegistry *gm, Game *buffer_games, size_t n) {
+    if (n > gm->games.length) {
+        n = gm->games.length;
+    }
+
+    int i = 0;
+    while (i < (int) n) {
+        int target_index = gm->games.length - 1 - i;
+        list_get(&gm->games, &buffer_games[i], target_index);
+        i++;
+    }
+
+    return (int)i;
 }
 
 

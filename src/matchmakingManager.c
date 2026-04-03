@@ -3,8 +3,9 @@
 #include "utils.h"
 #include <stddef.h>
 
-bool matchmaking_manager_init(MatchmakingManager *mm, WorkerManager *wm){
+bool matchmaking_manager_init(MatchmakingManager *mm, WorkerManager *wm, GameRegistry *gr){
     mm->worker_manager = wm;
+    mm->game_registry = gr;
     
     if (!list_init(&mm->pools, sizeof(Pool))) {
         return false;
