@@ -140,6 +140,7 @@ static bool list_remove_player_by_id(List *l, int target_id, PlayerInfo *out_pla
 }
 
 static void start_game(MatchmakingManager *mm, PlayerInfo user1, PlayerInfo user2){
+    LOG("Lancement d'une partie entre %s et %s", user1.username, user2.username);
     //TODO lancement partie sur un worker
     //Si réussite
     Game new_game = {0};
