@@ -10,7 +10,7 @@ bool chess_server_init(chessServer *cs, int port, char * user_storage_path){
     if (!worker_manager_init(&cs->worker_manager)){ return false; }
     if (!storage_manager_init(&cs->storage_manager, user_storage_path)){ return false; }
     if (!game_registry_init(&cs->game_registry)){ return false; }
-    if (!matchmaking_manager_init(&cs->matchmaking_manager, &cs->worker_manager, &cs->game_registry))
+    if (!matchmaking_manager_init(&cs->matchmaking_manager, &cs->worker_manager, &cs->game_registry)){ return false; }
 
     cs->address.sin_family = AF_INET;
     cs->address.sin_addr.s_addr = INADDR_ANY;
