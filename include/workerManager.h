@@ -4,6 +4,7 @@
 #include "list.h"
 #include <netinet/in.h>
 #include <stdbool.h>
+#include <pthread.h>
 
 /**
  * @struct WorkerManager
@@ -12,6 +13,7 @@
 typedef struct {
     List worker_list;    // Tableau dynamique des adresses de workers
     int schedulerIndex;    // Index du prochain worker à solliciter
+    pthread_mutex_t mutex; // Mutex permettant le multithreading
 } WorkerManager;
 
 /**
