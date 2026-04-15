@@ -6,11 +6,19 @@ bool game_registry_init(GameRegistry *gm) {
     if (gm == NULL) return false;
     
     list_init(&gm->games, sizeof(Game)); 
-
     if (pthread_mutex_init(&gm->mutex, NULL) != 0) {
         list_free(&gm->games);
         return false;
     }
+
+    /* Initialisation du mutex dédié à la génération d'IDs */
+    if (pthread_mutex_init(&gm->id_mutex, NULL) != 0) {
+        list_free(&gm->games);
+        pthread_mutex_destroy(&gm->mutex);
+        return false;
+    }
+
+    gm->next_id = 1;
     return true;
 }
 
@@ -113,4 +121,16 @@ void game_registry_free(GameRegistry *gm) {
     
     pthread_mutex_unlock(&gm->mutex);
     pthread_mutex_destroy(&gm->mutex);
+    pthread_mutex_destroy(&gm->id_mutex);
+}
+
+int game_registry_get_next_id(GameRegistry *gm) {
+    if (gm == NULL) return -1;
+
+    pthread_mutex_lock(&gm->id_mutex);
+
+    int id = gm->next_id++;
+    
+    pthread_mutex_unlock(&gm->id_mutex);
+    return id;
 }

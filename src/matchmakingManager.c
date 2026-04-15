@@ -144,6 +144,7 @@ static void start_game(MatchmakingManager *mm, PlayerInfo user1, PlayerInfo user
     //TODO lancement partie sur un worker
     //Si réussite
     Game new_game = {0};
+    new_game.id = game_registry_get_next_id(mm->game_registry);
     new_game.white_id = user1.id;
     size_t max_len = sizeof(user1.username) - 1;
     strncpy(new_game.white_username, user1.username, max_len);
@@ -154,10 +155,6 @@ static void start_game(MatchmakingManager *mm, PlayerInfo user1, PlayerInfo user
     new_game.black_username[max_len] = '\0';
 
     //memcpy(&new_game.game_room_address, &worker_addr, sizeof(struct sockaddr_storage));
-    
-    // Génération d'un ID unique (pour l'exemple, on peut utiliser le temps ou un compteur)
-    static int game_id_counter = 1;
-    new_game.id = game_id_counter++;
 
     game_registry_add_game(mm->game_registry, new_game);
 }
