@@ -9,7 +9,7 @@ typedef enum {
     RES_LOGIN,
     RES_REGISTER,
     RES_JOIN_MATCHMAKING,
-
+    RES_GET_ASSIGNED_GAME,
 
     // Commune
     RES_BAD_REQUEST,
@@ -28,10 +28,16 @@ typedef struct  {
     bool success;
 } joinMatchmakingResponseContent;
 
+typedef struct  {
+    bool success;
+    struct sockaddr_storage game_room_address;
+} getAssignedGameResponseContent;
+
 typedef union {
     registerResponseContent register_content;
     loginResponseContent login_content;
     joinMatchmakingResponseContent join_matchmaking_content;
+    getAssignedGameResponseContent get_assigned_game_content;
 }chessResponseContent;
 
 typedef struct {

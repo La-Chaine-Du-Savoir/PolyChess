@@ -120,6 +120,17 @@ static void handle_join_matchmaking(chessServer *cs, const joinMatchmakingReques
     res->content.join_matchmaking_content.success = isOK;
 }
 
+static void handle_get_assigned_game(chessServer *cs, const getAssignedGameRequestContent *data, chessResponse *res){
+    res->type = RES_GET_ASSIGNED_GAME;
+    Game game;
+    bool isOK = game_registry_get_by_player_id(&cs->game_registry, &game, data->user_id);
+    
+    if(isOK){
+        res->content.get_assigned_game_content.game_room_address = game.game_room_address;
+    }
+    res->content.get_assigned_game_content.success = isOK;
+}
+
 static void handle_bad_request(chessResponse *res) {
     res->type = RES_BAD_REQUEST; 
 }
@@ -145,6 +156,9 @@ void chess_server_process_request(chessServer *cs, const chessRequest *req, ches
         break;
     case REQ_BAD_REQUEST:
         handle_bad_request(res);
+        break;
+    case REQ_GET_ASSIGNED_GAME:
+        handle_get_assigned_game(cs, &req->content.get_assigned_game_content, res);
         break;
     default:
         handle_unsuported_action(res);
