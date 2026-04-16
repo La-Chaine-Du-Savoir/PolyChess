@@ -206,7 +206,7 @@ int board_apply_move(ChessBoard* b, const Move* m){
 
 void board_switch_turn(ChessBoard* b){
     b->turn = (b->turn == COLOR_WHITE) ? COLOR_BLACK : COLOR_WHITE;
-    LOG("Turn switched: it's now %s's turn.", b->turn == COLOR_WHITE ? "WHITE" : "BLACK");
+    //LOG("Turn switched: it's now %s's turn.", b->turn == COLOR_WHITE ? "WHITE" : "BLACK");
 }
 
 

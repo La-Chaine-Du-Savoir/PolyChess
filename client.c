@@ -2,9 +2,109 @@
 #include <stdlib.h>
 #include <string.h>
 #include "chessClient.h"
+#include <stdbool.h>
+#include <ctype.h>
+#include "utils.h"
+#include "chessBoard.h"
 
 void enlever_saut_ligne(char *chaine) {
     chaine[strcspn(chaine, "\n")] = 0;
+}
+
+// Fonction pour vérifier si le coup tapé respecte le format (ex: "e2e4")
+bool est_format_coup_valide(const char *coup) {
+    if (strlen(coup) != 4) return false;
+    if (coup[0] < 'a' || coup[0] > 'h') return false;
+    if (coup[1] < '1' || coup[1] > '8') return false;
+    if (coup[2] < 'a' || coup[2] > 'h') return false;
+    if (coup[3] < '1' || coup[3] > '8') return false;
+    return true;
+}
+
+// Convertit une lettre/chiffre en coordonnée ( 'e' -> 4, '2' -> 1)
+Vector2 coord_depuis_texte(char lettre, char chiffre) {
+    Vector2 v;
+    v.x = lettre - 'a'; 
+    v.y = chiffre - '1'; 
+    return v;
+}
+
+// Cherche le coup complet correspondant à "e2e4"
+bool construire_move_depuis_texte(const ChessBoard* plateau_local, const char* coup_texte, Move* move_complet) {
+    Vector2 from = coord_depuis_texte(coup_texte[0], coup_texte[1]);
+    Vector2 to = coord_depuis_texte(coup_texte[2], coup_texte[3]);
+
+    // On vérifie qu'il y a bien une pièce à nous
+    if (board_is_empty(plateau_local, from) == 1) {
+        printf("Erreur : Il n'y a aucune pièce sur la case de départ.\n");
+        return false;
+    }
+
+    // On génère tous les coups possibles pour cette pièce
+    Move coups_possibles[MAX_MOVES_PER_PIECE];
+    int nb_coups = board_generate_moves(plateau_local, from, coups_possibles);
+
+    bool est_promotion = false;
+    PieceType piece_choisie = PIECE_NONE;
+
+    // On check si le coup mène à une promotion
+    for (int i = 0; i < nb_coups; i++) {
+        if (coups_possibles[i].to.x == to.x && coups_possibles[i].to.y == to.y) {
+            if (coups_possibles[i].promotion) {
+                est_promotion = true;
+                break; // Dès qu'on voit que c'est une promotion, on sort pour afficher le menu
+            }
+        }
+    }
+    
+    // Si promotion, on affiche le sous menu
+    if (est_promotion) {
+        int choix_promo = 0;
+        printf("\n PROMOTION n");
+        printf("Ton pion a atteint la dernière rangée \n");
+        printf("En quelle pièce veux-tu le promouvoir ?\n");
+        printf("1. Dame \n");
+        printf("2. Tour \n");
+        printf("3. Fou \n");
+        printf("4. Cavalier \n");
+        
+        while (choix_promo < 1 || choix_promo > 4) {
+            printf("Choix (1-4) : ");
+            if (scanf("%d", &choix_promo) != 1) {
+                while(getchar() != '\n'); // Vide le buffer en cas de mauvaise saisie
+            }
+        }
+        while(getchar() != '\n'); // Vide le \n restant après le scanf
+
+        switch(choix_promo) {
+            case 1: 
+                piece_choisie = PIECE_QUEEN; 
+                break;
+            case 2: 
+                piece_choisie = PIECE_ROOK; 
+                break;
+            case 3: 
+                piece_choisie = PIECE_BISHOP; 
+                break;
+            case 4: 
+                piece_choisie = PIECE_KNIGHT; 
+                break;
+        }
+    }
+
+    // On récupère le bon coup
+    for (int i = 0; i < nb_coups; i++) {
+        if (coups_possibles[i].to.x == to.x && coups_possibles[i].to.y == to.y) {
+            // S'il n'y a pas de promotion, ou si c'est la promotion avec la pièce qu'on a choisie
+            if (!est_promotion || coups_possibles[i].promotion_piece == piece_choisie) {
+                *move_complet = coups_possibles[i]; 
+                return true;
+            }
+        }
+    }
+
+    printf("Erreur : Ce coup est illégal.\n");
+    return false;
 }
 
 int main(int argc, char *argv[]) {
@@ -69,11 +169,47 @@ int main(int argc, char *argv[]) {
     if (succes) {
         printf("\nSUCCÈS ! L'opération a fonctionné.\n");
         printf("-> ID récupéré : %d\n", user_id);
-        printf("-> État interne du client mis à jour : Pseudo = '%s', ID = %d\n", 
-               client.current_username, client.current_user_id);
+        
+        // Boucle de jeu
+        // TODO : init du plateau avec les données reçues du serveur
+        ChessBoard plateau_local; 
+        board_setup_classic(&plateau_local); // Pour tester, on met le plateau de base
+
+        char coup_texte[10];
+        bool partie_en_cours = true;
+
+        printf("\n=== LA PARTIE COMMENCE ===\n");
+        board_print(&plateau_local); // Affiche l'échiquier dans le terminal 
+
+        while (partie_en_cours) {
+            printf("\nÀ toi de jouer ! Sélectionne le coup souhaité (ex: e2e4) : ");
+            fgets(coup_texte, sizeof(coup_texte), stdin);
+            enlever_saut_ligne(coup_texte);
+
+            if (strcmp(coup_texte, "quit") == 0 || strcmp(coup_texte, "quitter") == 0) {
+                printf("Tu as quitté la partie.\n");
+                partie_en_cours = false;
+                break;
+            }
+
+            if (est_format_coup_valide(coup_texte)) {
+                Move move_a_envoyer;
+                
+                if (construire_move_depuis_texte(&plateau_local, coup_texte, &move_a_envoyer)) {
+                    printf("[ ] Coup valide (Prêt à être envoyé au serveur) !\n");
+                    
+                    // --- SIMULATION POUR TESTS LOCAUX ---
+                    board_apply_move(&plateau_local, &move_a_envoyer);
+                    board_print(&plateau_local);
+                    // ----------------------------------------
+                }
+            } else {
+                printf("/!\\ Format invalide. Utilise 'lettre-chiffre-lettre-chiffre' (ex: 'e2e4').\n");
+            }
+        }
+
     } else {
         printf("\nÉCHEC.\n");
-        printf("Causes possibles : Mauvais mot de passe, pseudo déjà pris (pour l'inscription), ou serveur éteint.\n");
     }
 
     return 0;
