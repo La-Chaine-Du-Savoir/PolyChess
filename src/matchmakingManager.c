@@ -15,13 +15,13 @@ bool matchmaking_manager_init(MatchmakingManager *mm, WorkerManager *wm, GameReg
     mm->next_pool_id = 1;
 
     if (pthread_mutex_init(&mm->mutex_next_id, NULL) != 0) {
-        LOG("erreur : échec init mutex_next_id");
+        LOG("error: failed to initialize mutex_next_id");
         list_free(&mm->pools);
         return false;
     }
 
     if (pthread_mutex_init(&mm->mutex_pools, NULL) != 0) {
-        LOG("erreur : échec init mutex_pools");
+        LOG("error: failed to initialize mutex_pools");
         list_free(&mm->pools);
         pthread_mutex_destroy(&mm->mutex_next_id);
         return false;
@@ -140,7 +140,7 @@ static bool list_remove_player_by_id(List *l, int target_id, PlayerInfo *out_pla
 }
 
 static void start_game(MatchmakingManager *mm, PlayerInfo user1, PlayerInfo user2){
-    LOG("Lancement d'une partie entre %s et %s", user1.username, user2.username);
+    LOG("Starting game between %s and %s", user1.username, user2.username);
     //TODO lancement partie sur un worker
     //Si réussite
     Game new_game = {0};

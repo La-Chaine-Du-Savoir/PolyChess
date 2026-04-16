@@ -6,7 +6,7 @@
 
 bool storage_manager_init(StorageManager *sm, const char* users_file_path) {
     if (!sm || !users_file_path) {
-        LOG("storage_manager_init: Parametres invalides (sm ou users_file_path est NULL)");
+        LOG("storage_manager_init: invalid parameters (sm or users_file_path is NULL)");
         return false;
     }
 
@@ -19,7 +19,7 @@ bool storage_manager_init(StorageManager *sm, const char* users_file_path) {
 
     // Initialisation du mutex
     if (pthread_mutex_init(&sm->mutex, NULL) != 0) {
-        LOG("storage_manager_init: Echec de l'initialisation du mutex");
+        LOG("storage_manager_init: failed to initialize mutex");
         free(sm->users_file_path);
         return false;
     }
@@ -31,7 +31,7 @@ bool storage_manager_init(StorageManager *sm, const char* users_file_path) {
     if (f) {
         fclose(f);
     } else {
-        LOG("storage_manager_init: Impossible d'ouvrir/creer le fichier '%s'", sm->users_file_path);
+        LOG("storage_manager_init: unable to open/create file '%s'", sm->users_file_path);
     }
     
     pthread_mutex_unlock(&sm->mutex);
@@ -41,7 +41,7 @@ bool storage_manager_init(StorageManager *sm, const char* users_file_path) {
 
 bool storage_manager_free(StorageManager *sm) {
     if (!sm) {
-        LOG("storage_manager_free: Parametre invalide (sm est NULL)");
+        LOG("storage_manager_free: invalid parameter (sm is NULL)");
         return false;
     }
 
@@ -57,7 +57,7 @@ bool storage_manager_free(StorageManager *sm) {
 
 bool storage_manager_create_user(StorageManager *sm, const char* username, const char* password, User* out) {
     if (!sm) {
-        LOG("storage_manager_create_user: Parametre invalide (sm est NULL)");
+        LOG("storage_manager_create_user: invalid parameter (sm is NULL)");
         return false;
     }
 
@@ -65,7 +65,7 @@ bool storage_manager_create_user(StorageManager *sm, const char* username, const
     
     FILE* f = fopen(sm->users_file_path, "rb+");
     if (!f) {
-        LOG("storage_manager_create_user: Impossible d'ouvrir le fichier '%s'", sm->users_file_path);
+        LOG("storage_manager_create_user: unable to open file '%s'", sm->users_file_path);
         pthread_mutex_unlock(&sm->mutex); 
         return false; 
     }
@@ -84,7 +84,7 @@ bool storage_manager_create_user(StorageManager *sm, const char* username, const
     }
 
     if (exists) {
-        LOG("storage_manager_create_user: L'utilisateur '%s' existe deja", username);
+        LOG("storage_manager_create_user: user '%s' already exists", username);
         fclose(f);
         pthread_mutex_unlock(&sm->mutex);
         return false;
@@ -110,7 +110,7 @@ bool storage_manager_create_user(StorageManager *sm, const char* username, const
     pthread_mutex_unlock(&sm->mutex);
     
     if (written != 1) {
-        LOG("storage_manager_create_user: Echec de l'ecriture de l'utilisateur '%s'", username);
+        LOG("storage_manager_create_user: failed to write user '%s'", username);
         return false;
     }
     
@@ -119,14 +119,14 @@ bool storage_manager_create_user(StorageManager *sm, const char* username, const
 
 bool storage_manager_update_user(StorageManager *sm, const User* user) {
     if (!sm || !user) {
-        LOG("storage_manager_update_user: Parametres invalides");
+        LOG("storage_manager_update_user: invalid parameters");
         return false;
     }
 
     pthread_mutex_lock(&sm->mutex);
     FILE* f = fopen(sm->users_file_path, "rb+");
     if (!f) {
-        LOG("storage_manager_update_user: Impossible d'ouvrir le fichier '%s'", sm->users_file_path);
+        LOG("storage_manager_update_user: unable to open file '%s'", sm->users_file_path);
         pthread_mutex_unlock(&sm->mutex);
         return false;
     }
@@ -145,7 +145,7 @@ bool storage_manager_update_user(StorageManager *sm, const User* user) {
     pthread_mutex_unlock(&sm->mutex);
     
     if (!found) {
-        LOG("storage_manager_update_user: Utilisateur ID %d non trouve", user->id);
+        LOG("storage_manager_update_user: user ID %d not found", user->id);
     }
     
     return found;
@@ -153,14 +153,14 @@ bool storage_manager_update_user(StorageManager *sm, const User* user) {
 
 bool storage_manager_get_user_by_id(StorageManager *sm, int id, User* out) {
     if (!sm || !out) {
-        LOG("storage_manager_get_user_by_id: Parametres invalides");
+        LOG("storage_manager_get_user_by_id: invalid parameters");
         return false;
     }
 
     pthread_mutex_lock(&sm->mutex);
     FILE* f = fopen(sm->users_file_path, "rb");
     if (!f) {
-        LOG("storage_manager_get_user_by_id: Impossible d'ouvrir le fichier '%s'", sm->users_file_path);
+        LOG("storage_manager_get_user_by_id: unable to open file '%s'", sm->users_file_path);
         pthread_mutex_unlock(&sm->mutex);
         return false;
     }
@@ -176,7 +176,7 @@ bool storage_manager_get_user_by_id(StorageManager *sm, int id, User* out) {
     pthread_mutex_unlock(&sm->mutex);
     
     if (!found) {
-        LOG("storage_manager_get_user_by_id: Utilisateur ID %d non trouve", id);
+        LOG("storage_manager_get_user_by_id: user ID %d not found", id);
     }
     
     return found;
@@ -184,14 +184,14 @@ bool storage_manager_get_user_by_id(StorageManager *sm, int id, User* out) {
 
 bool storage_manager_get_user_by_pseudo(StorageManager *sm, const char* pseudo, User* out) {
     if (!sm || !out || !pseudo) {
-        LOG("storage_manager_get_user_by_pseudo: Parametres invalides");
+        LOG("storage_manager_get_user_by_pseudo: invalid parameters");
         return false;
     }
 
     pthread_mutex_lock(&sm->mutex);
     FILE* f = fopen(sm->users_file_path, "rb");
     if (!f) {
-        LOG("storage_manager_get_user_by_pseudo: Impossible d'ouvrir le fichier '%s'", sm->users_file_path);
+        LOG("storage_manager_get_user_by_pseudo: unable to open file '%s'", sm->users_file_path);
         pthread_mutex_unlock(&sm->mutex);
         return false;
     }
@@ -207,7 +207,7 @@ bool storage_manager_get_user_by_pseudo(StorageManager *sm, const char* pseudo, 
     pthread_mutex_unlock(&sm->mutex);
     
     if (!found) {
-        LOG("storage_manager_get_user_by_pseudo: Utilisateur '%s' non trouve", pseudo);
+        LOG("storage_manager_get_user_by_pseudo: user '%s' not found", pseudo);
     }
     
     return found;
