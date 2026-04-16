@@ -234,43 +234,43 @@ int main(int argc, char *argv[]) {
                 case 1:
                     printf("\n[ ] Recherche de Partie Rapide en cours...\n");
                     
-                    // On rejoint la pool ouverte par défaut
+                    // On demande au serv de nous mettre en file d'attente
                     if (chess_client_join_matchmaking(&client, POOL_OPEN, 1)) {
                         printf("[+] Inscrit dans la file d'attente !\n");
                         printf("[ ] En attente d'un adversaire...\n");
                         fflush(stdout); // Force l'affichage immédiat du texte sans saut de ligne
 
-                        bool partie_trouvee = false;
-                        struct sockaddr_storage worker_addr;
+                        bool salon_trouve = false;
+                        struct sockaddr_storage adresse_salon;
                         
                         // Boucle d'attente
-                        while (!partie_trouvee) {
+                        while (!salon_trouve) {
                             sleep(2); 
                             printf("."); 
                             fflush(stdout);
                             
-                            if (chess_client_get_assigned_game(&client, &worker_addr)) {
+                            if (chess_client_get_assigned_game(&client, &adresse_salon)) {
                                 printf("\n\n[+] ADVERSAIRE TROUVÉ !\n");
-                                partie_trouvee = true;
+                                salon_trouve = true;
                                 
                                 // Extraction de l'IP et du Port
-                                char worker_ip[INET_ADDRSTRLEN] = "";
-                                int worker_port = 0;
+                                char salon_ip[INET_ADDRSTRLEN] = "";
+                                int salon_port = 0;
 
-                                if (worker_addr.ss_family == AF_INET) {
-                                    struct sockaddr_in *s = (struct sockaddr_in *)&worker_addr;
-                                    inet_ntop(AF_INET, &s->sin_addr, worker_ip, sizeof(worker_ip));
-                                    worker_port = ntohs(s->sin_port);
+                                if (adresse_salon.ss_family == AF_INET) {
+                                    struct sockaddr_in *s = (struct sockaddr_in *)&adresse_salon;
+                                    inet_ntop(AF_INET, &s->sin_addr, salon_ip, sizeof(salon_ip));
+                                    salon_port = ntohs(s->sin_port);
                                 }
 
-                                printf("[ ] Redirection vers le salon de jeu sur %s:%d...\n", worker_ip, worker_port);
+                                printf("[ ] Redirection vers le salon de jeu sur %s:%d...\n", salon_ip, salon_port);
                                 
-                                // Connexion au worker
-                                chessClient worker_client;
-                                chess_client_init(&worker_client, worker_ip, worker_port);
+                                // Connexion au salon
+                                chessClient salon_client;
+                                chess_client_init(&salon_client, salon_ip, salon_port);
                                 // On transfère l'identité
-                                worker_client.current_user_id = client.current_user_id;
-                                strcpy(worker_client.current_username, client.current_username);
+                                salon_client.current_user_id = client.current_user_id;
+                                strcpy(salon_client.current_username, client.current_username);
 
                                 // Envoie de REQ_JOIN_GAME_ROOM
                                 chessRequest join_req;
@@ -278,7 +278,7 @@ int main(int argc, char *argv[]) {
                                 join_req.content.join_game_content.user_id = client.current_user_id;
                                 
                                 chessResponse join_res;
-                                if (send_request_and_get_response(&worker_client, &join_req, &join_res)) {
+                                if (send_request_and_get_response(&salon_client, &join_req, &join_res)) {
                                     if (join_res.type == RES_JOIN_GAME_ROOM && join_res.content.join_game_content.success) {
                                         printf("[+] Connecté au salon ! UDP Chat: %d, UDP Board: %d\n", 
                                                join_res.content.join_game_content.chat_udp_port,
@@ -290,7 +290,7 @@ int main(int argc, char *argv[]) {
                                         memset(&server_board_addr, 0, sizeof(server_board_addr));
                                         server_board_addr.sin_family = AF_INET;
                                         server_board_addr.sin_port = htons(join_res.content.join_game_content.board_udp_port);
-                                        inet_pton(AF_INET, worker_ip, &server_board_addr.sin_addr);
+                                        inet_pton(AF_INET, salon_ip, &server_board_addr.sin_addr);
 
                                         // Envoi du paquet HELLO pour ouvrir le canal NAT côté serveur
                                         UdpHelloPacket hello_pkt = { .user_id = client.current_user_id };
@@ -350,7 +350,7 @@ int main(int argc, char *argv[]) {
                                                     move_req.content.move_piece_content.move = move_a_envoyer;
                                                     
                                                     chessResponse move_res;
-                                                    if (send_request_and_get_response(&worker_client, &move_req, &move_res)) {
+                                                    if (send_request_and_get_response(&salon_client, &move_req, &move_res)) {
                                                         if (move_res.content.move_piece_content.success) {
                                                             // Le serveur a validé 
                                                             // Pas besoin de l'afficher ici : le serveur va le "broadcast" via UDP
@@ -360,7 +360,7 @@ int main(int argc, char *argv[]) {
                                                             printf("[-] Coup refusé (Raison: %d)\n", move_res.content.move_piece_content.move_response);
                                                         }
                                                     } else {
-                                                        printf("[-] Erreur de communication avec le Worker.\n");
+                                                        printf("[-] Erreur de communication avec le salon.\n");
                                                     }
                                                 }
                                             } else {
