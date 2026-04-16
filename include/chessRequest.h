@@ -14,6 +14,7 @@ typedef enum {
     // Gameroom
     REQ_MOVEMENT,
     REQ_MOVE_PIECE,
+    REQ_JOIN_GAME_ROOM,
     REQ_LEAVE_GAME_ROOM,
     REQ_TERMINATE_GAME_ROOM,
     REQ_ABANDON_GAME,
