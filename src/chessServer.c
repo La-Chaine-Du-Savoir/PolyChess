@@ -137,6 +137,20 @@ static void handle_declare_worker(chessServer *cs, struct sockaddr_storage *clie
         &cs->worker_manager, 
         client_addr
     );
+    if (res->content.declare_worker_content.success) {
+        char ip_str[INET_ADDRSTRLEN];
+        in_port_t port;
+        if (client_addr->ss_family == AF_INET) {
+            struct sockaddr_in *addr_in = (struct sockaddr_in *)client_addr;
+            inet_ntop(AF_INET, &(addr_in->sin_addr), ip_str, INET_ADDRSTRLEN);
+            port = ntohs(addr_in->sin_port);
+        } else {
+            inet_ntop(AF_INET6, &(((struct sockaddr_in6 *)client_addr)->sin6_addr), ip_str, INET6_ADDRSTRLEN);
+            port = ntohs(((struct sockaddr_in6 *)client_addr)->sin6_port);
+        }
+
+        LOG("Worker declared at %s:%d", ip_str, port);
+    }
 }
 
 static void handle_bad_request(chessResponse *res) {
