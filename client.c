@@ -149,7 +149,83 @@ bool construire_move_depuis_texte(const ChessBoard* plateau_local, const char* c
     return false;
 }
 
+// Le thread qui écoute les messages des autres joueurs
+void* ecouter_tchat_udp(void* arg) {
+    int sock = *(int*)arg;
+    char buffer[512];
+
+    while (1) {
+        // Attend un message UDP
+        ssize_t bytes = recvfrom(sock, buffer, sizeof(buffer) - 1, 0, NULL, NULL);
+        if (bytes > 0) {
+            buffer[bytes] = '\0'; // On s'assure que c'est une chaîne valide
+            
+            // "\r\033[K" efface la ligne actuelle (le "> " du joueur)
+            // pour afficher le message reçu proprement, puis remet le "> " en dessous
+            printf("\r\033[K%s\n> ", buffer);
+            fflush(stdout);
+        }
+    }
+    return NULL;
+}
+
+// La boucle principale du terminal de Tchat
+int lancer_client_tchat(const char* ip, int port, int user_id) {
+    int udp_sock = socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in server_addr;
+    memset(&server_addr, 0, sizeof(server_addr));
+    server_addr.sin_family = AF_INET;
+    server_addr.sin_port = htons(port);
+    inet_pton(AF_INET, ip, &server_addr.sin_addr);
+
+    // Envoi du paquet HELLO pour ouvrir le canal UDP
+    UdpHelloPacket hello_pkt = { .user_id = user_id };
+    sendto(udp_sock, &hello_pkt, sizeof(hello_pkt), 0, (struct sockaddr*)&server_addr, sizeof(server_addr));
+
+    // Lancement du thread d'écoute
+    pthread_t thread;
+    pthread_create(&thread, NULL, ecouter_tchat_udp, &udp_sock);
+
+    printf("=== TCHAT DU SALON ===\n");
+    printf("Tu es connecté ! Tape ton message et fais Entrée. (Tape 'quit' pour quitter)\n\n");
+
+    char message[256];
+    char message_formate[512];
+
+    // Boucle de saisie du joueur
+    while (1) {
+        printf("> ");
+        fgets(message, sizeof(message), stdin);
+        enlever_saut_ligne(message);
+
+        if (strcmp(message, "quit") == 0) {
+            break;
+        }
+
+        // On formate le message pour que les autres sachent qui parle
+        snprintf(message_formate, sizeof(message_formate), "[Joueur %d] : %s", user_id, message);
+        
+        // On l'envoie au serveur, qui se chargera de le "broadcast" à tous les autres 
+        sendto(udp_sock, message_formate, strlen(message_formate), 0, (struct sockaddr*)&server_addr, sizeof(server_addr));
+    }
+
+    pthread_cancel(thread);
+    pthread_join(thread, NULL);
+    close(udp_sock);
+    return 0;
+}
+
 int main(int argc, char *argv[]) {
+    // Check pour la fenêtre de tchat
+    if (argc == 5 && strcmp(argv[1], "--chat") == 0) {
+        char *chat_ip = argv[2];
+        int chat_port = atoi(argv[3]);
+        int user_id = atoi(argv[4]);
+        
+        // Lance le tchat et quitte le programme
+        return lancer_client_tchat(chat_ip, chat_port, user_id);
+    }
+    // -----------------------------------------
     chessClient client;
     int port_serveur = 8080;
     char ip_serveur[] = "127.0.0.1"; // localhost
@@ -280,9 +356,14 @@ int main(int argc, char *argv[]) {
                                 chessResponse join_res;
                                 if (send_request_and_get_response(&salon_client, &join_req, &join_res)) {
                                     if (join_res.type == RES_JOIN_GAME_ROOM && join_res.content.join_game_content.success) {
-                                        printf("[+] Connecté au salon ! UDP Chat: %d, UDP Board: %d\n", 
-                                               join_res.content.join_game_content.chat_udp_port,
-                                               join_res.content.join_game_content.board_udp_port);
+                                        int port_tchat = join_res.content.join_game_content.chat_udp_port;
+                                        int port_plateau = join_res.content.join_game_content.board_udp_port;
+                                        printf("[+] Connecté au salon !\n");
+                                        printf("\n=======================================================\n");
+                                        printf("POUR REJOINDRE LE TCHAT :\n");
+                                        printf("   Ouvre un autre terminal et copie-colle cette commande :\n");
+                                        printf("   ./build/client --chat %s %d %d\n", salon_ip, port_tchat, client.current_user_id);
+                                        printf("=======================================================\n\n");
                                         
                                         // Initialisation UDP
                                         int udp_sock = socket(AF_INET, SOCK_DGRAM, 0);
