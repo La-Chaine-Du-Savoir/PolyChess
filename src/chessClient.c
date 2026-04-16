@@ -6,7 +6,7 @@
 #include <arpa/inet.h>
 
 
-static bool send_request_and_get_response(const chessClient *client, const chessRequest *req, chessResponse *res) {
+bool send_request_and_get_response(const chessClient *client, const chessRequest *req, chessResponse *res) {
     // création de la socket TCP
     int sock = socket(PF_INET, SOCK_STREAM, 0);
     if (sock < 0) {
@@ -124,4 +124,43 @@ bool chess_client_register(chessClient *client, const char *username, const char
     }
 
     return false; // Pseudo déjà pris ou erreur serveur
+}
+
+bool chess_client_join_matchmaking(chessClient *client, PoolType pool_type, int pool_id) {
+    chessRequest req;
+    req.type = REQ_JOIN_MATCHMAKING;
+    req.content.join_matchmaking_content.user_id = client->current_user_id;
+    strncpy(req.content.join_matchmaking_content.username, client->current_username, 30);
+    req.content.join_matchmaking_content.pool_type = pool_type;
+    req.content.join_matchmaking_content.pool_id = pool_id; 
+
+    chessResponse res;
+    
+    if (!send_request_and_get_response(client, &req, &res)) {
+        printf("Erreur réseau lors de la demande de matchmaking.\n");
+        return false;
+    }
+
+    return res.type == RES_JOIN_MATCHMAKING && res.content.join_matchmaking_content.success;
+}
+
+bool chess_client_get_assigned_game(chessClient *client, struct sockaddr_storage *out_worker_addr) {
+    chessRequest req;
+    req.type = REQ_GET_ASSIGNED_GAME;
+    req.content.get_assigned_game_content.user_id = client->current_user_id;
+
+    chessResponse res;
+    
+    if (!send_request_and_get_response(client, &req, &res)) {
+        return false;
+    }
+
+    if (res.type == RES_GET_ASSIGNED_GAME && res.content.get_assigned_game_content.success) {
+        if (out_worker_addr != NULL) {
+            *out_worker_addr = res.content.get_assigned_game_content.game_room_address;
+        }
+        return true;
+    }
+
+    return false;
 }
