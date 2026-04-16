@@ -131,6 +131,14 @@ static void handle_get_assigned_game(chessServer *cs, const getAssignedGameReque
     res->content.get_assigned_game_content.success = isOK;
 }
 
+static void handle_declare_worker(chessServer *cs, const declareWorkerRequestContent *data, chessResponse *res){
+    res->type = RES_DECLARE_WORKER;
+    res->content.declare_worker_content.success = worker_manager_add(
+        &cs->worker_manager, 
+        (struct sockaddr_storage *) &data->worker_address
+    );
+}
+
 static void handle_bad_request(chessResponse *res) {
     res->type = RES_BAD_REQUEST; 
 }
@@ -154,11 +162,14 @@ void chess_server_process_request(chessServer *cs, const chessRequest *req, ches
     case REQ_JOIN_MATCHMAKING:
         handle_join_matchmaking(cs, &req->content.join_matchmaking_content, res);
         break;
-    case REQ_BAD_REQUEST:
-        handle_bad_request(res);
-        break;
     case REQ_GET_ASSIGNED_GAME:
         handle_get_assigned_game(cs, &req->content.get_assigned_game_content, res);
+        break;
+    case REQ_DECLARE_WORKER:
+        handle_declare_worker(cs, &req->content.declare_worker_content, res);
+        break;
+    case REQ_BAD_REQUEST:
+        handle_bad_request(res);
         break;
     default:
         handle_unsuported_action(res);
