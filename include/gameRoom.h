@@ -1,7 +1,7 @@
 #ifndef GAME_ROOM_H
 #define GAME_ROOM_H
 
-#include <bits/socket.h>
+#include <sys/socket.h>
 #include <netinet/in.h>
 #include "chessBoard.h"
 #include "chessRequest.h"
@@ -82,7 +82,7 @@ void gameroom_terminate(GameRoom *game_room);
  * * @param viewer_id Joueur à ajouter
  * @return True si l'opération a réussi, False sinon
  */
-bool gameroom_add_viewer(GameRoom* game_room, int* viewer_id);
+bool gameroom_add_viewer(GameRoom* game_room, const int* viewer_id);
 
 /**
  * @brief Met à jour les informations d'un joueur existant dans la liste du salon.
@@ -98,7 +98,7 @@ bool gameroom_update_viewer(GameRoom* game_room, ViewerInfo* updated_viewer);
  * * @param viewer_id Joueur à enlever
  * @return True si le joueur a été trouvé et supprimé, False s'il est introuvable ou en cas d'erreur.
  */
-bool gameroom_remove_viewer(GameRoom* game_room, int* viewer_id);
+bool gameroom_remove_viewer(GameRoom* game_room, const int* viewer_id);
 
 /**
  * @brief Attend une connexion client et lit la requête entrante.
@@ -116,7 +116,7 @@ int gameroom_accept_request(GameRoom *game_room, chessRequest *req, struct socka
  * @param req Pointeur constant vers la requête entrante (lecture seule).
  * @param res Pointeur vers la structure de réponse à remplir par la fonction.
  */
-void chess_server_process_request(GameRoom *game_room, const chessRequest *req, chessResponse *res);
+void gameroom_process_request(GameRoom *game_room, const chessRequest *req, chessResponse *res);
 
 /**
  * @brief Écoute sur un socket UDP, intercepte le paquet HELLO d'un client,
