@@ -76,6 +76,14 @@ bool list_remove(List *l, void *value);
 bool list_get(List *l, void *buffer, int index);
 
 /**
+ * @brief Renvoie un pointeur direct vers un élément
+ * * @param l Pointeur vers la liste.
+ * @param index Position de l'élément souhaité.
+ * @return Un pointeur (void *) vers l'élément, ou NULL si la liste est vide ou l'index invalide.
+ */
+void *list_get_pointer(List *l, int index);
+
+/**
  * @brief Remplace (écrase) la valeur d'un élément à un index spécifique.
  * @param l Pointeur vers la liste.
  * @param value Pointeur vers la nouvelle donnée à copier.

@@ -1,5 +1,6 @@
 #include "chessServer.h"
 #include "utils.h"
+#include "matchmakingManager.h"
 #include <sys/socket.h>
 #include <arpa/inet.h>
 #include <unistd.h>
@@ -8,6 +9,8 @@
 bool chess_server_init(chessServer *cs, int port, char * user_storage_path){
     if (!worker_manager_init(&cs->worker_manager)){ return false; }
     if (!storage_manager_init(&cs->storage_manager, user_storage_path)){ return false; }
+    if (!game_registry_init(&cs->game_registry)){ return false; }
+    if (!matchmaking_manager_init(&cs->matchmaking_manager, &cs->worker_manager, &cs->game_registry)){ return false; }
 
     cs->address.sin_family = AF_INET;
     cs->address.sin_addr.s_addr = INADDR_ANY;
@@ -95,6 +98,61 @@ static void handle_register(chessServer *cs, const registerRequestContent *data,
     }
 }
 
+static void handle_join_matchmaking(chessServer *cs, const joinMatchmakingRequestContent *data, chessResponse *res){
+    res->type = RES_JOIN_MATCHMAKING;
+
+    //TODO vérification si le joueur est dans une partie ou un tournoi
+    if(game_registry_get_by_player_id(&cs->game_registry, NULL, data->user_id)){
+        res->content.join_matchmaking_content.success = false;
+        return;
+    }
+
+    bool isOK;
+    PlayerInfo player = {.id = data->user_id};
+    strncpy(player.username, data->username, sizeof(data->username)-1);
+    player.username[30] = 0;
+    if(data->pool_type == POOL_OPEN){
+        isOK = matchmaking_manager_add_player(&cs->matchmaking_manager, player, cs->matchmaking_manager.default_pool_id);
+    }else{
+        isOK = matchmaking_manager_add_player(&cs->matchmaking_manager, player, data->pool_id);
+    }
+
+    res->content.join_matchmaking_content.success = isOK;
+}
+
+static void handle_get_assigned_game(chessServer *cs, const getAssignedGameRequestContent *data, chessResponse *res){
+    res->type = RES_GET_ASSIGNED_GAME;
+    Game game;
+    bool isOK = game_registry_get_by_player_id(&cs->game_registry, &game, data->user_id);
+    
+    if(isOK){
+        res->content.get_assigned_game_content.game_room_address = game.game_room_address;
+    }
+    res->content.get_assigned_game_content.success = isOK;
+}
+
+static void handle_declare_worker(chessServer *cs, struct sockaddr_storage *client_addr, chessResponse *res){
+    res->type = RES_DECLARE_WORKER;
+    res->content.declare_worker_content.success = worker_manager_add(
+        &cs->worker_manager, 
+        client_addr
+    );
+    if (res->content.declare_worker_content.success) {
+        char ip_str[INET_ADDRSTRLEN];
+        in_port_t port;
+        if (client_addr->ss_family == AF_INET) {
+            struct sockaddr_in *addr_in = (struct sockaddr_in *)client_addr;
+            inet_ntop(AF_INET, &(addr_in->sin_addr), ip_str, INET_ADDRSTRLEN);
+            port = ntohs(addr_in->sin_port);
+        } else {
+            inet_ntop(AF_INET6, &(((struct sockaddr_in6 *)client_addr)->sin6_addr), ip_str, INET6_ADDRSTRLEN);
+            port = ntohs(((struct sockaddr_in6 *)client_addr)->sin6_port);
+        }
+
+        LOG("Worker declared at %s:%d", ip_str, port);
+    }
+}
+
 static void handle_bad_request(chessResponse *res) {
     res->type = RES_BAD_REQUEST; 
 }
@@ -103,7 +161,7 @@ static void handle_unsuported_action(chessResponse *res) {
     res->type = RES_UNSUPPORTED_ACTION;
 }
 
-void chess_server_process_request(chessServer *cs, const chessRequest *req, chessResponse *res){
+void chess_server_process_request(chessServer *cs, struct sockaddr_storage *client_addr, const chessRequest *req, chessResponse *res){
     LOG("Processing %s request", request_type_to_string(req->type));
 
     memset(res, 0, sizeof(chessResponse));
@@ -114,6 +172,15 @@ void chess_server_process_request(chessServer *cs, const chessRequest *req, ches
         break;
     case REQ_REGISTER:
         handle_register(cs, &req->content.register_content, res);
+        break;
+    case REQ_JOIN_MATCHMAKING:
+        handle_join_matchmaking(cs, &req->content.join_matchmaking_content, res);
+        break;
+    case REQ_GET_ASSIGNED_GAME:
+        handle_get_assigned_game(cs, &req->content.get_assigned_game_content, res);
+        break;
+    case REQ_DECLARE_WORKER:
+        handle_declare_worker(cs, client_addr, res);
         break;
     case REQ_BAD_REQUEST:
         handle_bad_request(res);

@@ -5,11 +5,15 @@
 #include "storageManager.h"
 #include "chessRequest.h"
 #include "chessResponse.h"
+#include "gameRegistry.h"
+#include "matchmakingManager.h"
 #include <stdbool.h>
 
 typedef struct {
     WorkerManager worker_manager;
     StorageManager storage_manager;
+    GameRegistry game_registry;
+    MatchmakingManager matchmaking_manager;
     int socket;
     struct sockaddr_in address;
 } chessServer;
@@ -32,7 +36,7 @@ int chess_server_accept_request(chessServer *cs, chessRequest *req, struct socka
  * @param req Pointeur constant vers la requête entrante (lecture seule).
  * @param res Pointeur vers la structure de réponse à remplir par la fonction.
  */
-void chess_server_process_request(chessServer *cs, const chessRequest *req, chessResponse *res);
+void chess_server_process_request(chessServer *cs, struct sockaddr_storage *client_addr, const chessRequest *req, chessResponse *res);
 
 void chess_server_free(chessServer *cs);
 
