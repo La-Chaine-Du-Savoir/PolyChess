@@ -176,35 +176,48 @@ int main(int argc, char *argv[]) {
         board_setup_classic(&plateau_local); // Pour tester, on met le plateau de base
 
         char coup_texte[10];
-        bool partie_en_cours = true;
+        bool online = true;
 
         printf("\n=== LA PARTIE COMMENCE ===\n");
         board_print(&plateau_local); // Affiche l'échiquier dans le terminal 
 
-        while (partie_en_cours) {
-            printf("\nÀ toi de jouer ! Sélectionne le coup souhaité (ex: e2e4) : ");
-            fgets(coup_texte, sizeof(coup_texte), stdin);
-            enlever_saut_ligne(coup_texte);
+        while (online) {
+            int choix_menu;
+            printf("\n=== MENU PRINCIPAL ===\n");
+            printf("1) Partie Rapide\n");
+            printf("2) Rejoindre un salon\n");
+            printf("3) Consulter l'historique\n");
+            printf("4) Se déconnecter\n");
+            printf("Choix (1-4) : ");
 
-            if (strcmp(coup_texte, "quit") == 0 || strcmp(coup_texte, "quitter") == 0) {
-                printf("Tu as quitté la partie.\n");
-                partie_en_cours = false;
-                break;
+            if (scanf("%d", &choix_menu) != 1) {
+                while(getchar() != '\n'); // Vide le buffer
+                continue;
             }
+            while(getchar() != '\n'); // Consomme le saut de ligne
 
-            if (est_format_coup_valide(coup_texte)) {
-                Move move_a_envoyer;
-                
-                if (construire_move_depuis_texte(&plateau_local, coup_texte, &move_a_envoyer)) {
-                    printf("[ ] Coup valide (Prêt à être envoyé au serveur) !\n");
-                    
-                    // --- SIMULATION POUR TESTS LOCAUX ---
-                    board_apply_move(&plateau_local, &move_a_envoyer);
-                    board_print(&plateau_local);
-                    // ----------------------------------------
-                }
-            } else {
-                printf("/!\\ Format invalide. Utilise 'lettre-chiffre-lettre-chiffre' (ex: 'e2e4').\n");
+            switch (choix_menu) {
+                case 1:
+                    printf("\n[ ] Recherche de Partie Rapide... (En cours de développement)\n");
+                    // TODO: Envoyer REQ_JOIN_GAME_ROOM (matchmaking), recevoir ports UDP, puis lancer la boucle de jeu
+                    break;
+                case 2:
+                    printf("\n[ ] Rejoindre un salon... (En cours de développement)\n");
+                    // TODO: Demander ID du salon, envoyer REQ_JOIN_GAME_ROOM, recevoir ports UDP, puis lancer boucle de jeu
+                    break;
+                case 3:
+                    printf("\n[ ] Historique des parties... (En cours de développement)\n");
+                    // TODO: Envoyer une requête HTTP ou TCP pour récupérer la liste des parties jouées
+                    break;
+                case 4:
+                    printf("\nDéconnexion en cours...\n");
+                    // TODO: Optionnel : prévenir le serveur de la déconnexion
+                    printf("À bientôt !\n");
+                    online = false; // Fait sortir de la boucle et terminer le programme
+                    break;
+                default:
+                    printf("\n/!\\ Choix invalide. Veuillez sélectionner une option entre 1 et 4.\n");
+                    break;
             }
         }
 
