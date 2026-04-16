@@ -1,6 +1,6 @@
 #ifndef CHESS_REQUEST_H
 #define CHESS_REQUEST_H
-
+#include "chessBoard.h"
 #include "matchmakingManager.h"
 
 typedef enum {
@@ -13,6 +13,10 @@ typedef enum {
 
     // Gameroom
     REQ_MOVEMENT,
+    REQ_MOVE_PIECE,
+    REQ_LEAVE_GAME_ROOM,
+    REQ_TERMINATE_GAME_ROOM,
+    REQ_ABANDON_GAME,
 
     // Commune
     REQ_BAD_REQUEST
@@ -42,12 +46,52 @@ typedef struct {
 typedef struct {
 } declareWorkerRequestContent;
 
+
+// ------------------------------------------------------
+// -------------------- Gameroom -------------------------
+// ------------------------------------------------------
+
+
+typedef struct {
+    int user_id;
+} joinGameRoomRequestContent;
+
+typedef struct{
+    int user_id;
+} abandonGameRequestContent;
+
+typedef struct{
+    int user_id;
+} leaveGameRoomRequestContent;
+
+typedef struct
+{
+    int user_id;
+    Move move;
+} movePieceRequestContent;
+
+typedef enum {
+    WORKER_FAILURE,
+    PLAYER_NOT_CONNECTED,
+    GAME_FINISHED,
+} GameRoomTerminationType;
+
+typedef struct {
+    int game_id;
+    GameRoomTerminationType termination_type;
+    int winner_id;
+} terminateGameRoomRequestContent;
+
 typedef union {
     registerRequestContent register_content;
     loginRequestContent login_content;
     joinMatchmakingRequestContent join_matchmaking_content;
     getAssignedGameRequestContent get_assigned_game_content;
     declareWorkerRequestContent declare_worker_content;
+    joinGameRoomRequestContent join_game_content;
+    abandonGameRequestContent abandon_game_content;
+    leaveGameRoomRequestContent leave_game_content;
+    movePieceRequestContent move_piece_content;
 }chessRequestContent;
 
 typedef struct {

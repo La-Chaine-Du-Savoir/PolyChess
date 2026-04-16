@@ -59,6 +59,14 @@ bool list_insert(List *l, void *value, unsigned int index);
 bool list_pop(List *l, void *buffer, int index);
 
 /**
+ * @brief Supprime et récupère un élément à un index donné.
+ * @param l Pointeur vers la liste.
+ * @param value Pointeur vers la donnée à supprimer.
+ * @return true si l'index était valide.
+ */
+bool list_remove(List *l, void *value);
+
+/**
  * @brief Accède à un élément de la liste sans le supprimer.
  * @param l Pointeur vers la liste.
  * @param buffer Pointeur vers la zone mémoire qui recevra la copie de l'élément.

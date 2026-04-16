@@ -6,6 +6,10 @@ const char* request_type_to_string(chessRequestType type) {
         case REQ_LOGIN:      return "LOGIN";
         case REQ_JOIN_MATCHMAKING: return "JOIN_MATCHMATCHMAKING";
         case REQ_MOVEMENT:   return "MOVEMENT";
+        case REQ_LEAVE_GAME_ROOM: return "LEAVE_GAME_ROOM";
+        case REQ_MOVE_PIECE:   return "MOVE_PIECE";
+        case REQ_TERMINATE_GAME_ROOM: return "TERMINATE_GAME_ROOM";
+        case REQ_ABANDON_GAME : return "ABANDON_GAME";
         default:         return "UNKNOWN_REQUEST";
     }
 }

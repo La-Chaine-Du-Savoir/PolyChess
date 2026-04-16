@@ -76,10 +76,21 @@ int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[MAX_MOVES
 // Retourne true si la pièce a au moins un coup possible
 bool board_piece_has_moves(const ChessBoard* b, Vector2 pos);
 
-
 // Retourne true si le mouvement donné en paramètre est valide
 bool board_is_valid_move(const ChessBoard* b, Move *m);
 
+typedef enum {
+    GAME_ONGOING = 0,
+    GAME_CHECKMATE = 1,
+    GAME_STALEMATE = 2,        // Pat (aucun coup légal, mais pas en échec)
+    GAME_DRAW_50_MOVES = 3     // Nulle par la règle des 50 coups
+} GameState;
+
+// Retourne l'état actuel du plateau
+GameState board_get_state(const ChessBoard* b);
+
+// Retourne la couleur du gagnant, COLOR_NONE s'il y en a aucun
+Color board_get_winner(const ChessBoard* b);
 
 // Vérifie si une coordonnée est dans les limites du plateau (0-7).
 static inline bool board_is_valid_pos(Vector2 pos) {

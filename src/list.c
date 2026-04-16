@@ -88,6 +88,20 @@ bool list_pop(List *l, void *buffer, int index) {
     return true;
 }
 
+bool list_remove(List *l, void *value) {
+    if (l == NULL || value == NULL) return false;
+    size_t i = 0;
+    bool result = false;
+    while (i < l->length && !result) {
+        void *current = (char *)l->tab + (i * l->element_size);
+        if (memcmp(current, value, l->element_size) == 0) {
+            result = list_pop(l, NULL, (int)i);
+        }
+        i++;
+    }
+    return result;
+}
+
 bool list_get(List *l, void *buffer, int index) {
     if (l == NULL || buffer == NULL || index < 0 || (size_t)index >= l->length) return false;
 

@@ -1,0 +1,384 @@
+#include "gameRoom.h"
+#include <stdio.h>
+#include <sys/socket.h>
+#include <arpa/inet.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include "chessBoard.h"
+
+
+void gameroom_socket_init(GameRoom *game_room) {
+    const int dS = CHECK(socket(PF_INET, SOCK_STREAM, 0), "gameroom socket creation failed");
+    struct sockaddr_in ad;
+    ad.sin_family = AF_INET;
+    ad.sin_addr.s_addr = INADDR_ANY ;
+    ad.sin_port = htons(0) ;
+    CHECK(bind(dS, (struct sockaddr*)&ad, sizeof(ad)), "gameroom socket bind failed");
+    socklen_t len = sizeof(ad);
+    CHECK(getsockname(dS, (struct sockaddr *)&ad, &len), "gameroom getsockname failed");
+    game_room->address = ad;
+    game_room->socket = dS;
+    CHECK(listen(game_room->socket, 7), "gameroom socket listen failed") ;
+}
+
+void gameroom_udp_socket_init(int *udp_socket, struct sockaddr_in *udp_address, const char *error_msg) {
+    int sock = CHECK(socket(PF_INET, SOCK_DGRAM, 0), error_msg);
+
+    struct sockaddr_in ad;
+    memset(&ad, 0, sizeof(ad));
+    ad.sin_family = AF_INET;
+    ad.sin_addr.s_addr = INADDR_ANY;
+    ad.sin_port = htons(0);
+
+    CHECK(bind(sock, (struct sockaddr*)&ad, sizeof(ad)), "UDP bind failed");
+
+    socklen_t len = sizeof(ad);
+    CHECK(getsockname(sock, (struct sockaddr *)&ad, &len), "UDP getsockname failed");
+
+    *udp_socket = sock;
+    *udp_address = ad;
+}
+
+void gameroom_init(GameRoom *game_room, int white_player_id, int black_player_id) {
+    board_setup_classic(game_room->board);
+    game_room->white_player_id = white_player_id;
+    game_room->black_player_id = black_player_id;
+    game_room->winner_id = -1;
+    gameroom_socket_init(game_room);
+
+    gameroom_udp_socket_init(&game_room->chat_udp_socket, &game_room->chat_broadcast_addr, "Chat UDP socket creation failed");
+    gameroom_udp_socket_init(&game_room->board_udp_socket, &game_room->board_broadcast_addr, "Board UDP socket creation failed");
+}
+
+void gameroom_terminate(GameRoom *game_room) {
+    if(game_room->socket > -1) CHECK(close(game_room->socket), "gameroom socket closing failed");
+    if(game_room->chat_udp_socket > -1) CHECK(close(game_room->chat_udp_socket),"gameroom chat UDP socket closing failed");
+    if(game_room->board_udp_socket > -1) CHECK(close(game_room->board_udp_socket),"gameroom board UDP socket closing failed");
+}
+
+bool gameroom_add_viewer(GameRoom* game_room, int* viewer_id) {
+    if (gameroom_index_of_viewer(game_room, *viewer_id) != -1) return true;
+    ViewerInfo new_viewer = {0};
+    new_viewer.user_id = *viewer_id;
+    bool result = list_append(&game_room->viewers, &new_viewer);
+
+    if (!result) {
+        LOG("Failed to add viewer: could not append to the list");
+    }
+    return result;
+}
+
+bool gameroom_update_viewer(GameRoom* game_room, ViewerInfo* updated_viewer) {
+    if (game_room == NULL || updated_viewer == NULL) return false;
+
+    List *l = &game_room->viewers;
+    size_t i = 0;
+    bool found = false;
+
+    while (i < l->length && !found) {
+        ViewerInfo *current_viewer = (ViewerInfo *)((char *)l->tab + (i * l->element_size));
+
+        if (current_viewer->user_id == updated_viewer->user_id) {
+            *current_viewer = *updated_viewer;
+            found = true;
+        }
+
+        i++;
+    }
+
+    if (!found) {
+        LOG("Failed to update viewer: viewer_id %d not found", updated_viewer->user_id);
+    }
+
+    return found;
+}
+
+bool gameroom_remove_viewer(GameRoom* game_room, int* viewer_id) {
+    if (game_room == NULL || viewer_id == NULL) return false;
+
+    List *l = &game_room->viewers;
+    size_t i = 0;
+    bool found = false;
+    bool result = false;
+
+    while (i < l->length && !found) {
+        ViewerInfo *viewer = (ViewerInfo *)((char *)l->tab + (i * l->element_size));
+
+        if (viewer->user_id == *viewer_id) {
+            result = list_pop(l, NULL, (int)i);
+            found = true;
+        }
+        i++;
+    }
+
+    if (!found) {
+        LOG("Failed to remove viewer: viewer_id %d not found", *viewer_id);
+    }
+
+    return result;
+}
+
+int gameroom_accept_request(GameRoom *game_room, chessRequest *req, struct sockaddr *client_addr, socklen_t *addr_len){
+    // Acceptation de la connexion
+    int client_socket = accept(game_room->socket, client_addr, addr_len);
+
+    if (client_socket < 0) {
+        if (errno != EINTR && errno != EBADF) {
+            LOG("Error accepting client connection: %s", strerror(errno));
+        }
+        return -1;
+    }
+
+    // Lecture de la requête
+    ssize_t bytes = recv(client_socket, req, sizeof(chessRequest), MSG_WAITALL);
+
+    if (bytes != sizeof(chessRequest)) {
+        if (bytes == 0) {
+            LOG("Client disconnected before sending a complete request.");
+        } else {
+            LOG("Incomplete request received (%zd/%zu bytes).", bytes, sizeof(chessRequest));
+        }
+        req->type = REQ_BAD_REQUEST;
+        req->content = (chessRequestContent){0};
+    }
+
+    return client_socket;
+}
+
+
+int gameroom_index_of_viewer(GameRoom* game_room, int viewer_id) {
+    if (game_room == NULL) return -1;
+
+    List *l = &game_room->viewers;
+    size_t i = 0;
+    int found_index = -1;
+
+    while (i < l->length && found_index == -1) {
+        ViewerInfo *v = (ViewerInfo *)((char *)l->tab + (i * l->element_size));
+
+        if (v->user_id == viewer_id) {
+            found_index = (int)i;
+        }
+        i++;
+    }
+
+    return found_index;
+}
+
+void gameroom_handle_udp_hello(GameRoom *game_room, int udp_socket, UdpChannel channel) {
+    if (game_room == NULL || udp_socket < 0) return;
+
+    struct sockaddr_in client_addr;
+    socklen_t addr_len = sizeof(client_addr);
+    UdpHelloPacket hello_pkt;
+
+    ssize_t bytes_received = CHECK(recvfrom(udp_socket, &hello_pkt, sizeof(hello_pkt), 0,
+                                      (struct sockaddr*)&client_addr, &addr_len), "UDP port recvfrom failed");
+
+    if (bytes_received == sizeof(UdpHelloPacket)) {
+        int index = CHECK(gameroom_index_of_viewer(game_room, hello_pkt.user_id),"Paquet HELLO ignoré : joueur introuvable (index -1)");
+
+        ViewerInfo viewer;
+        if (list_get(&game_room->viewers, &viewer, index)) {
+            if (channel == CHANNEL_CHAT) {
+                viewer.chat_udp_address = client_addr;
+                viewer.chat_ready = true;
+                LOG("Canal CHAT prêt pour le joueur %d", viewer.user_id);
+            }
+            else if (channel == CHANNEL_BOARD) {
+                viewer.board_udp_address = client_addr;
+                viewer.board_ready = true;
+                LOG("Canal PLATEAU prêt pour le joueur %d", viewer.user_id);
+            }
+
+            list_set(&game_room->viewers, &viewer, index);
+        }
+        else {
+            LOG("Failed to find a viewer with index %d", index);
+        }
+    } else if (bytes_received > 0) {
+        LOG("Paquet UDP ignoré (taille incorrecte)");
+    }
+}
+
+
+static void broadcast_message(GameRoom *game_room, char *msg)
+{
+    if (game_room == NULL || msg == NULL) return;
+
+    size_t msg_len = strlen(msg);
+    List *l = &game_room->viewers;
+    ViewerInfo viewer;
+
+    for (size_t i = 0; i < l->length; i++) {
+        if (list_get(l, &viewer, (int)i)) {
+            if (viewer.chat_ready) {
+                ssize_t bytes_sent = sendto(game_room->chat_udp_socket, msg, msg_len, 0,
+                                            (struct sockaddr *)&viewer.chat_udp_address,
+                                            sizeof(viewer.chat_udp_address));
+
+                if (bytes_sent < 0) {
+                    LOG("Avertissement : Échec d'envoi UDP (Chat) au joueur %d", viewer.user_id);
+                }
+            }
+        }
+    }
+}
+
+
+static void broadcast_board(GameRoom *game_room)
+{
+    if (game_room == NULL || game_room->board == NULL) return;
+
+    size_t data_size = sizeof(ChessBoard);
+
+    List *l = &game_room->viewers;
+    ViewerInfo viewer;
+
+    for (size_t i = 0; i < l->length; i++) {
+        if (list_get(l, &viewer, (int)i)) {
+            if (viewer.board_ready) {
+                ssize_t bytes_sent = sendto(game_room->board_udp_socket,
+                                            game_room->board,
+                                            data_size,
+                                            0,
+                                            (struct sockaddr *)&viewer.board_udp_address,
+                                            sizeof(viewer.board_udp_address));
+
+                if (bytes_sent < 0) {
+                    LOG("Avertissement : Échec d'envoi UDP (Plateau) au joueur %d", viewer.user_id);
+                }
+            }
+        }
+    }
+}
+
+static void handle_join_game_room(GameRoom *game_room, const joinGameRoomRequestContent *data, chessResponse *res)
+{
+    // Ajout à la liste de diffusion lors de la connexion initial au salon de jeu
+    res->content.join_game_content.success = gameroom_add_viewer(game_room, &data->user_id);
+
+    if (res->content.join_game_content.success)
+    {
+        if (data->user_id == game_room->white_player_id || data->user_id == game_room->black_player_id)
+        {
+            game_room->player_connected_counter ++;
+        }
+
+        res->content.join_game_content.chat_udp_port = ntohs(game_room->chat_broadcast_addr.sin_port);
+        res->content.join_game_content.board_udp_port = ntohs(game_room->board_broadcast_addr.sin_port);
+
+        LOG("Joueur %d a rejoint. Ports assignés -> TCP:%d, ChatUDP:%d, BoardUDP:%d",
+            data->user_id,
+            res->content.join_game_content.chat_udp_port,
+            res->content.join_game_content.board_udp_port);
+
+    }
+    res->type = RES_JOIN_GAME_ROOM;
+}
+
+static void handle_abandon_game(GameRoom *game_room, const abandonGameRequestContent *data, chessResponse *res)
+{
+    if (data->user_id == game_room->white_player_id) {
+        game_room->winner_id = game_room->black_player_id;
+    }
+    else if (data->user_id == game_room->black_player_id) {
+        game_room->winner_id = game_room->white_player_id;
+    }
+    else {
+        LOG("Avertissement : Le spectateur %d a essayé d'abandonner.", data->user_id);
+        res->type = RES_BAD_REQUEST;
+        return;
+    }
+
+    res->type = RES_ABANDON_GAME;
+    res->content.abandon_game_content.success = true;
+}
+
+static void handle_leave_game_room(GameRoom *game_room, const leaveGameRoomRequestContent *data, chessResponse *res)
+{
+    if (data->user_id == game_room->white_player_id || data->user_id == game_room->black_player_id) {
+        LOG("Avertissement : Un des joueurs %d a essayé d'abandonner.", data->user_id);
+        res->type = RES_BAD_REQUEST;
+        return;
+    }
+
+    res->type = RES_LEAVE_GAME_ROOM;
+    res->content.leave_game_content.success = gameroom_remove_viewer(game_room,&data->user_id);
+}
+
+static void check_game_state(GameRoom *game_room) {
+    switch (board_get_state(game_room->board)) {
+        case GAME_CHECKMATE:
+            game_room->winner_id = board_get_winner(game_room->board) == COLOR_WHITE ? game_room->white_player_id : game_room->black_player_id;
+            break;
+        case GAME_STALEMATE:
+        case GAME_DRAW_50_MOVES:
+            game_room->winner_id = 0;
+            break;
+        default:
+            break;
+    }
+}
+
+static void handle_move_piece(GameRoom *game_room, const movePieceRequestContent *data, chessResponse *res) {
+    res->type = RES_MOVE_PIECE;
+    res->content.move_piece_content.success = false;
+    res->content.move_piece_content.move_response = BAD_MOVE;
+    if (board_piece_has_moves(game_room->board,data->move.from)) {
+        if (board_is_valid_move(game_room->board, &data->move)) {
+            switch (board_apply_move(game_room->board, &data->move)) {
+                case 1:
+                    res->content.move_piece_content.success = true;
+                    res->content.move_piece_content.move_response = MOVE_PLAYED;
+                    // On envoie manuellement le plateau après chaque coup en plus de la routine
+                    broadcast_board(game_room);
+                    check_game_state(game_room);
+                    break;
+                case -2 :
+                    res->content.move_piece_content.move_response = BAD_PLAYER;
+                default:
+                    res->content.move_piece_content.move_response = BAD_MOVE;
+            }
+        }
+    }
+    else {
+        res->content.move_piece_content.move_response = NO_MOVE;
+    }
+}
+
+static void handle_bad_request(chessResponse *res) {
+    res->type = RES_BAD_REQUEST;
+}
+
+static void handle_unsuported_action(chessResponse *res) {
+    res->type = RES_UNSUPPORTED_ACTION;
+}
+
+void chess_server_process_request(GameRoom *game_room, const chessRequest *req, chessResponse *res) {
+    LOG("Processing %s request", request_type_to_string(req->type));
+
+    memset(res, 0, sizeof(chessResponse));
+
+    switch (req->type){
+        case REQ_JOIN_GAME_ROOM:
+            handle_join_game_room(game_room, &req->content.join_game_content, res);
+            break;
+        case REQ_LEAVE_GAME_ROOM:
+            handle_leave_game_room(game_room, &req->content.leave_game_content, res);
+            break;
+        case REQ_ABANDON_GAME:
+            handle_abandon_game(game_room, &req->content.abandon_game_content, res);
+            break;
+        case REQ_MOVE_PIECE:
+            handle_move_piece(game_room, &req->content.move_piece_content, res);
+            break;
+        case REQ_BAD_REQUEST:
+            handle_bad_request(res);
+            break;
+        default:
+            handle_unsuported_action(res);
+            break;
+    }
+}

@@ -9,6 +9,7 @@ chess_game
 *.lib
 *.so
 *.dll
+*.data
 
 # === VS CODE ===
 .vscode/
