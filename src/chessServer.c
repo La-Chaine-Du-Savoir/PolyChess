@@ -131,11 +131,11 @@ static void handle_get_assigned_game(chessServer *cs, const getAssignedGameReque
     res->content.get_assigned_game_content.success = isOK;
 }
 
-static void handle_declare_worker(chessServer *cs, const declareWorkerRequestContent *data, chessResponse *res){
+static void handle_declare_worker(chessServer *cs, struct sockaddr_storage *client_addr, chessResponse *res){
     res->type = RES_DECLARE_WORKER;
     res->content.declare_worker_content.success = worker_manager_add(
         &cs->worker_manager, 
-        (struct sockaddr_storage *) &data->worker_address
+        client_addr
     );
 }
 
@@ -147,7 +147,7 @@ static void handle_unsuported_action(chessResponse *res) {
     res->type = RES_UNSUPPORTED_ACTION;
 }
 
-void chess_server_process_request(chessServer *cs, const chessRequest *req, chessResponse *res){
+void chess_server_process_request(chessServer *cs, struct sockaddr_storage *client_addr, const chessRequest *req, chessResponse *res){
     LOG("Processing %s request", request_type_to_string(req->type));
 
     memset(res, 0, sizeof(chessResponse));
@@ -166,7 +166,7 @@ void chess_server_process_request(chessServer *cs, const chessRequest *req, ches
         handle_get_assigned_game(cs, &req->content.get_assigned_game_content, res);
         break;
     case REQ_DECLARE_WORKER:
-        handle_declare_worker(cs, &req->content.declare_worker_content, res);
+        handle_declare_worker(cs, client_addr, res);
         break;
     case REQ_BAD_REQUEST:
         handle_bad_request(res);

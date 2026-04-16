@@ -40,7 +40,6 @@ typedef struct {
 } getAssignedGameRequestContent;
 
 typedef struct {
-    struct sockaddr_storage worker_address;
 } declareWorkerRequestContent;
 
 typedef union {
