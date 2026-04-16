@@ -33,7 +33,7 @@ void *request_handler(){
             continue;
         }
         
-        chess_server_process_request(&server, &request, &response);
+        chess_server_process_request(&server, (struct sockaddr_storage *) &client_addr, &request, &response);
 
         send(client_socket, &response, sizeof(response), MSG_NOSIGNAL);
 

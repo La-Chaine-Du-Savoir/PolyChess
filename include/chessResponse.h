@@ -5,17 +5,29 @@
 #include "storageManager.h"
 
 typedef enum {
+    // Serveur
     RES_LOGIN,
     RES_REGISTER,
+    RES_JOIN_MATCHMAKING,
+    RES_GET_ASSIGNED_GAME,
+    RES_DECLARE_WORKER,
+
+    // Gameroom
     RES_JOIN_GAME_ROOM,
     RES_ABANDON_GAME,
     RES_LEAVE_GAME_ROOM,
     RES_MOVE_PIECE,
     RES_TERMINATE_GAME_ROOM,
+
+    // Commune
     RES_BAD_REQUEST,
     RES_UNSUPPORTED_ACTION,
 } chessResponseType;
 
+
+// ------------------------------------------------------
+// -------------------- Serveur -------------------------
+// ------------------------------------------------------
 typedef struct  {
     bool success;
     char username[30];
@@ -24,6 +36,22 @@ typedef struct  {
 
 typedef registerResponseContent loginResponseContent;
 
+typedef struct  {
+    bool success;
+} joinMatchmakingResponseContent;
+
+typedef struct  {
+    bool success;
+    struct sockaddr_storage game_room_address;
+} getAssignedGameResponseContent;
+
+typedef struct {
+    bool success;
+} declareWorkerResponseContent;
+
+// ------------------------------------------------------
+// -------------------- Gameroom ------------------------
+// ------------------------------------------------------
 typedef struct {
     bool success;
     int chat_udp_port;
@@ -53,6 +81,9 @@ typedef struct {
 typedef union {
     registerResponseContent register_content;
     loginResponseContent login_content;
+    joinMatchmakingResponseContent join_matchmaking_content;
+    getAssignedGameResponseContent get_assigned_game_content;
+    declareWorkerResponseContent declare_worker_content;
     joinGameRoomResponseContent join_game_content;
     leaveGameRoomResponseContent leave_game_content;
     movePieceResponseContent move_piece_content;

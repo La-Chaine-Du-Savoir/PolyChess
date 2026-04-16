@@ -57,7 +57,7 @@ void gameroom_terminate(GameRoom *game_room) {
     if(game_room->board_udp_socket > -1) CHECK(close(game_room->board_udp_socket),"gameroom board UDP socket closing failed");
 }
 
-bool gameroom_add_viewer(GameRoom* game_room, int* viewer_id) {
+bool gameroom_add_viewer(GameRoom* game_room, const int* viewer_id) {
     if (gameroom_index_of_viewer(game_room, *viewer_id) != -1) return true;
     ViewerInfo new_viewer = {0};
     new_viewer.user_id = *viewer_id;
@@ -94,7 +94,7 @@ bool gameroom_update_viewer(GameRoom* game_room, ViewerInfo* updated_viewer) {
     return found;
 }
 
-bool gameroom_remove_viewer(GameRoom* game_room, int* viewer_id) {
+bool gameroom_remove_viewer(GameRoom* game_room, const int* viewer_id) {
     if (game_room == NULL || viewer_id == NULL) return false;
 
     List *l = &game_room->viewers;
@@ -269,7 +269,7 @@ static void handle_join_game_room(GameRoom *game_room, const joinGameRoomRequest
         res->content.join_game_content.chat_udp_port = ntohs(game_room->chat_broadcast_addr.sin_port);
         res->content.join_game_content.board_udp_port = ntohs(game_room->board_broadcast_addr.sin_port);
 
-        LOG("Joueur %d a rejoint. Ports assignés -> TCP:%d, ChatUDP:%d, BoardUDP:%d",
+        LOG("Joueur %d a rejoint. Ports assignés -> ChatUDP:%d, BoardUDP:%d",
             data->user_id,
             res->content.join_game_content.chat_udp_port,
             res->content.join_game_content.board_udp_port);
@@ -338,8 +338,10 @@ static void handle_move_piece(GameRoom *game_room, const movePieceRequestContent
                     break;
                 case -2 :
                     res->content.move_piece_content.move_response = BAD_PLAYER;
+                    break;
                 default:
                     res->content.move_piece_content.move_response = BAD_MOVE;
+                    break;
             }
         }
     }
@@ -356,7 +358,7 @@ static void handle_unsuported_action(chessResponse *res) {
     res->type = RES_UNSUPPORTED_ACTION;
 }
 
-void chess_server_process_request(GameRoom *game_room, const chessRequest *req, chessResponse *res) {
+void gameroom_process_request(GameRoom *game_room, const chessRequest *req, chessResponse *res) {
     LOG("Processing %s request", request_type_to_string(req->type));
 
     memset(res, 0, sizeof(chessResponse));
