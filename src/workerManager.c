@@ -102,7 +102,7 @@ void worker_manager_free(WorkerManager *wm) {
     }
 }
 
-bool worker_manager_launch_game(WorkerManager *wm, int white_id, const char *white_username, int black_id, const char *black_username, struct sockaddr_storage *out_worker) {
+bool worker_manager_launch_game(WorkerManager *wm, int white_id, const char white_username[30], int black_id, const char black_username[30], struct sockaddr_storage *out_worker) {
     if (wm == NULL || out_worker == NULL || white_username == NULL || black_username == NULL) {
         return false;
     }
