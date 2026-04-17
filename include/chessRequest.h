@@ -9,7 +9,10 @@ typedef enum {
     REQ_LOGIN,
     REQ_JOIN_MATCHMAKING,
     REQ_GET_ASSIGNED_GAME,
+
+    // Worker
     REQ_DECLARE_WORKER,
+    REQ_CREATE_ROOM,
 
     // Gameroom
     REQ_MOVEMENT,
@@ -43,6 +46,15 @@ typedef struct  {
 typedef struct {
     int user_id;
 } getAssignedGameRequestContent;
+
+// ------------------------------------------------------
+// -------------------- Worker -------------------------
+// ------------------------------------------------------
+
+
+typedef struct {
+    Game game_info;
+} createGameRoomRequestContent;
 
 typedef struct {
 } declareWorkerRequestContent;
@@ -86,6 +98,7 @@ typedef union {
     loginRequestContent login_content;
     joinMatchmakingRequestContent join_matchmaking_content;
     getAssignedGameRequestContent get_assigned_game_content;
+    createGameRoomRequestContent create_game_room_request_content;
     declareWorkerRequestContent declare_worker_content;
     joinGameRoomRequestContent join_game_content;
     abandonGameRequestContent abandon_game_content;
