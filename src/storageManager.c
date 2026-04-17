@@ -4,9 +4,9 @@
 #include <pthread.h>
 #include "utils.h"
 
-bool storage_manager_init(StorageManager *sm, const char* users_file_path) {
-    if (!sm || !users_file_path) {
-        LOG("storage_manager_init: invalid parameters (sm or users_file_path is NULL)");
+bool storage_manager_init(StorageManager *sm, const char* users_file_path, const char* history_file_path) {
+    if (!sm || !users_file_path || !history_file_path) {
+        LOG("storage_manager_init: invalid parameters (NULL)");
         return false;
     }
 
@@ -14,29 +14,44 @@ bool storage_manager_init(StorageManager *sm, const char* users_file_path) {
         malloc(strlen(users_file_path) + 1),
         "Failed to allocate memory for users_file_path in storage_manager_init"
     );
-    
     strcpy(sm->users_file_path, users_file_path);
 
-    // Initialisation du mutex
-    if (pthread_mutex_init(&sm->mutex, NULL) != 0) {
-        LOG("storage_manager_init: failed to initialize mutex");
+    sm->history_file_path = CHECK_NULL(
+        malloc(strlen(history_file_path) + 1),
+        "Failed to allocate memory for history_file_path in storage_manager_init"
+    );
+    strcpy(sm->history_file_path, history_file_path);
+
+    /* Initialisation des mutex séparés pour users et histories */
+    if (pthread_mutex_init(&sm->users_mutex, NULL) != 0) {
+        LOG("storage_manager_init: failed to initialize users_mutex");
         free(sm->users_file_path);
+        free(sm->history_file_path);
         return false;
     }
 
-    pthread_mutex_lock(&sm->mutex);
-
-    // Vérification de l'existence du fichier ou création s'il n'existe pas
-    FILE* f = fopen(sm->users_file_path, "ab");
-    if (f) {
-        fclose(f);
-    } else {
-        LOG("storage_manager_init: unable to open/create file '%s'", sm->users_file_path);
+    if (pthread_mutex_init(&sm->histories_mutex, NULL) != 0) {
+        LOG("storage_manager_init: failed to initialize histories_mutex");
+        pthread_mutex_destroy(&sm->users_mutex);
+        free(sm->users_file_path);
+        free(sm->history_file_path);
+        return false;
     }
-    
-    pthread_mutex_unlock(&sm->mutex);
 
-    return (f != NULL);
+    /* Crée les fichiers si nécessaire (mode append binaire) */
+    pthread_mutex_lock(&sm->users_mutex);
+    FILE* fu = fopen(sm->users_file_path, "ab");
+    if (fu) fclose(fu);
+    else LOG("storage_manager_init: unable to open/create file '%s'", sm->users_file_path);
+    pthread_mutex_unlock(&sm->users_mutex);
+
+    pthread_mutex_lock(&sm->histories_mutex);
+    FILE* fh = fopen(sm->history_file_path, "ab");
+    if (fh) fclose(fh);
+    else LOG("storage_manager_init: unable to open/create file '%s'", sm->history_file_path);
+    pthread_mutex_unlock(&sm->histories_mutex);
+
+    return (fu != NULL) && (fh != NULL);
 }
 
 bool storage_manager_free(StorageManager *sm) {
@@ -45,11 +60,17 @@ bool storage_manager_free(StorageManager *sm) {
         return false;
     }
 
-    pthread_mutex_destroy(&sm->mutex);
+    pthread_mutex_destroy(&sm->users_mutex);
+    pthread_mutex_destroy(&sm->histories_mutex);
 
     if (sm->users_file_path) {
         free(sm->users_file_path);
         sm->users_file_path = NULL;
+    }
+
+    if (sm->history_file_path) {
+        free(sm->history_file_path);
+        sm->history_file_path = NULL;
     }
 
     return true;
@@ -61,12 +82,12 @@ bool storage_manager_create_user(StorageManager *sm, const char* username, const
         return false;
     }
 
-    pthread_mutex_lock(&sm->mutex);
+    pthread_mutex_lock(&sm->users_mutex);
     
     FILE* f = fopen(sm->users_file_path, "rb+");
     if (!f) {
         LOG("storage_manager_create_user: unable to open file '%s'", sm->users_file_path);
-        pthread_mutex_unlock(&sm->mutex); 
+        pthread_mutex_unlock(&sm->users_mutex); 
         return false; 
     }
 
@@ -86,7 +107,7 @@ bool storage_manager_create_user(StorageManager *sm, const char* username, const
     if (exists) {
         LOG("storage_manager_create_user: user '%s' already exists", username);
         fclose(f);
-        pthread_mutex_unlock(&sm->mutex);
+        pthread_mutex_unlock(&sm->users_mutex);
         return false;
     }
 
@@ -107,7 +128,7 @@ bool storage_manager_create_user(StorageManager *sm, const char* username, const
     size_t written = fwrite(out, sizeof(User), 1, f);
 
     fclose(f);
-    pthread_mutex_unlock(&sm->mutex);
+    pthread_mutex_unlock(&sm->users_mutex);
     
     if (written != 1) {
         LOG("storage_manager_create_user: failed to write user '%s'", username);
@@ -123,11 +144,11 @@ bool storage_manager_update_user(StorageManager *sm, const User* user) {
         return false;
     }
 
-    pthread_mutex_lock(&sm->mutex);
+    pthread_mutex_lock(&sm->users_mutex);
     FILE* f = fopen(sm->users_file_path, "rb+");
     if (!f) {
-        LOG("storage_manager_update_user: unable to open file '%s'", sm->users_file_path);
-        pthread_mutex_unlock(&sm->mutex);
+    LOG("storage_manager_update_user: unable to open file '%s'", sm->users_file_path);
+    pthread_mutex_unlock(&sm->users_mutex);
         return false;
     }
 
@@ -142,7 +163,7 @@ bool storage_manager_update_user(StorageManager *sm, const User* user) {
     }
 
     fclose(f);
-    pthread_mutex_unlock(&sm->mutex);
+    pthread_mutex_unlock(&sm->users_mutex);
     
     if (!found) {
         LOG("storage_manager_update_user: user ID %d not found", user->id);
@@ -157,11 +178,11 @@ bool storage_manager_get_user_by_id(StorageManager *sm, int id, User* out) {
         return false;
     }
 
-    pthread_mutex_lock(&sm->mutex);
+    pthread_mutex_lock(&sm->users_mutex);
     FILE* f = fopen(sm->users_file_path, "rb");
     if (!f) {
-        LOG("storage_manager_get_user_by_id: unable to open file '%s'", sm->users_file_path);
-        pthread_mutex_unlock(&sm->mutex);
+    LOG("storage_manager_get_user_by_id: unable to open file '%s'", sm->users_file_path);
+    pthread_mutex_unlock(&sm->users_mutex);
         return false;
     }
 
@@ -173,7 +194,7 @@ bool storage_manager_get_user_by_id(StorageManager *sm, int id, User* out) {
     }
 
     fclose(f);
-    pthread_mutex_unlock(&sm->mutex);
+    pthread_mutex_unlock(&sm->users_mutex);
     
     if (!found) {
         LOG("storage_manager_get_user_by_id: user ID %d not found", id);
@@ -188,11 +209,11 @@ bool storage_manager_get_user_by_pseudo(StorageManager *sm, const char* pseudo, 
         return false;
     }
 
-    pthread_mutex_lock(&sm->mutex);
+    pthread_mutex_lock(&sm->users_mutex);
     FILE* f = fopen(sm->users_file_path, "rb");
     if (!f) {
-        LOG("storage_manager_get_user_by_pseudo: unable to open file '%s'", sm->users_file_path);
-        pthread_mutex_unlock(&sm->mutex);
+    LOG("storage_manager_get_user_by_pseudo: unable to open file '%s'", sm->users_file_path);
+    pthread_mutex_unlock(&sm->users_mutex);
         return false;
     }
 
@@ -204,11 +225,77 @@ bool storage_manager_get_user_by_pseudo(StorageManager *sm, const char* pseudo, 
     }
 
     fclose(f);
-    pthread_mutex_unlock(&sm->mutex);
+    pthread_mutex_unlock(&sm->users_mutex);
     
     if (!found) {
         LOG("storage_manager_get_user_by_pseudo: user '%s' not found", pseudo);
     }
     
+    return found;
+}
+
+bool storage_manager_add_history(StorageManager *sm, const ChessHistory *h) {
+    if (!sm || !h) return false;
+
+    pthread_mutex_lock(&sm->histories_mutex);
+    FILE *f = fopen(sm->history_file_path, "ab");
+    if (!f) {
+        LOG("storage_manager_add_history: unable to open file '%s'", sm->history_file_path);
+        pthread_mutex_unlock(&sm->histories_mutex);
+        return false;
+    }
+
+    size_t written = fwrite(h, sizeof(ChessHistory), 1, f);
+    fclose(f);
+    pthread_mutex_unlock(&sm->histories_mutex);
+
+    if (written != 1) {
+        LOG("storage_manager_add_history: failed to write history for users %d vs %d", h->white_id, h->black_id);
+        return false;
+    }
+    return true;
+}
+
+int storage_manager_get_last_histories_by_user(StorageManager *sm, int user_id, ChessHistory *out_buffer, int max) {
+    if (!sm || !out_buffer || max <= 0) return 0;
+
+    pthread_mutex_lock(&sm->histories_mutex);
+    FILE *f = fopen(sm->history_file_path, "rb");
+    if (!f) {
+        LOG("storage_manager_get_last_histories_by_user: unable to open file '%s'", sm->history_file_path);
+        pthread_mutex_unlock(&sm->histories_mutex);
+        return 0;
+    }
+
+    if (fseek(f, 0, SEEK_END) != 0) {
+        fclose(f);
+        pthread_mutex_unlock(&sm->histories_mutex);
+        return 0;
+    }
+
+    long file_size = ftell(f);
+    if (file_size < 0) {
+        fclose(f);
+        pthread_mutex_unlock(&sm->histories_mutex);
+        return 0;
+    }
+
+    long entry_size = (long)sizeof(ChessHistory);
+    long total = file_size / entry_size;
+    int found = 0;
+
+    /* Read entries from the end to get the most recent histories first */
+    for (long idx = total - 1; idx >= 0 && found < max; idx--) {
+        if (fseek(f, idx * entry_size, SEEK_SET) != 0) break;
+        ChessHistory tmp;
+        if (fread(&tmp, sizeof(ChessHistory), 1, f) != 1) break;
+        if (tmp.white_id == user_id || tmp.black_id == user_id) {
+            out_buffer[found++] = tmp;
+        }
+    }
+
+    fclose(f);
+    pthread_mutex_unlock(&sm->histories_mutex);
+
     return found;
 }
