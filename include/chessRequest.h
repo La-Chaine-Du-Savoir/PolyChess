@@ -12,6 +12,7 @@ typedef enum {
     REQ_DECLARE_WORKER,
     REQ_DECLARE_END_GAME,
     REQ_GET_CHESS_HISTORY,
+    REQ_GET_CURRENT_GAMES,
 
     // Gameroom
     REQ_MOVEMENT,
@@ -67,6 +68,10 @@ typedef struct {
     int user_id;
 } getChessHistoryRequestContent;
 
+typedef struct {
+} getCurrentGamesRequestContent;
+
+
 
 // ------------------------------------------------------
 // -------------------- Gameroom ------------------------
@@ -109,6 +114,7 @@ typedef union {
     declareWorkerRequestContent declare_worker_content;
     declareEndGameRequestContent declare_end_game_content;
     getChessHistoryRequestContent get_chess_history_content;
+    getCurrentGamesRequestContent get_current_games_content;
     joinGameRoomRequestContent join_game_content;
     abandonGameRequestContent abandon_game_content;
     leaveGameRoomRequestContent leave_game_content;

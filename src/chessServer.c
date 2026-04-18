@@ -211,6 +211,13 @@ static void handle_get_chess_history(chessServer *cs, const getChessHistoryReque
     res->content.get_chess_history_content.count = count >= 0 ? count : 0;
 }
 
+static void handle_get_current_games(chessServer *cs, chessResponse *res){
+    res->type = RES_GET_CURRENT_GAMES;
+    int count = game_registry_get_n_lasts(&cs->game_registry, res->content.get_current_games_content.games, 50);
+    res->content.get_current_games_content.success = count >= 0;
+    res->content.get_current_games_content.count = count >= 0 ? count : 0;
+}
+
 static void handle_bad_request(chessResponse *res) {
     res->type = RES_BAD_REQUEST; 
 }
@@ -245,6 +252,9 @@ void chess_server_process_request(chessServer *cs, struct sockaddr_storage *clie
         break;
     case REQ_GET_CHESS_HISTORY:
         handle_get_chess_history(cs, &req->content.get_chess_history_content, res);
+        break;
+    case REQ_GET_CURRENT_GAMES:
+        handle_get_current_games(cs, res);
         break;
     case REQ_BAD_REQUEST:
         handle_bad_request(res);
