@@ -202,6 +202,11 @@ static void handle_declare_end_game(chessServer *cs, const declareEndGameRequest
 
     // Enregistrer l'historique de la partie
     storage_manager_add_history(&cs->storage_manager, &data->history);
+
+    // Dans le cas d'un tournoi on le prévient de la fin de partie
+    if (game.pool_type == POOL_TOURNAMENT) {
+        matchmaking_manager_add_winner(&cs->matchmaking_manager, data->winner_id, game.pool_id);
+    }
 }
 
 static void handle_get_chess_history(chessServer *cs, const getChessHistoryRequestContent *data, chessResponse *res){

@@ -2,6 +2,7 @@
 #define GAME_REGISTRY
 
 #include "list.h"
+#include "poolType.h"
 #include <netinet/in.h>
 #include <pthread.h>
 
@@ -12,6 +13,8 @@ typedef struct {
     int black_id;
     char black_username[30];
     struct sockaddr_storage game_room_address;
+    int pool_id;
+    PoolType pool_type;
 } Game;
 
 typedef struct {

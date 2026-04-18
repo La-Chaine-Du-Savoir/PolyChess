@@ -1,7 +1,8 @@
 #ifndef CHESS_REQUEST_H
 #define CHESS_REQUEST_H
 #include "chessBoard.h"
-#include "matchmakingManager.h"
+#include "poolType.h"
+#include "chessHistory.h"
 
 typedef enum {
     // Serveur
