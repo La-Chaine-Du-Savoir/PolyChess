@@ -5,8 +5,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/select.h>
+
 #include "chessBoard.h"
 
+#define SELECT_WAITING_TIME 15
 
 void gameroom_socket_init(GameRoom *game_room) {
     const int dS = CHECK(socket(PF_INET, SOCK_STREAM, 0), "gameroom socket creation failed");
@@ -383,4 +386,59 @@ void gameroom_process_request(GameRoom *game_room, const chessRequest *req, ches
             handle_unsuported_action(res);
             break;
     }
+}
+
+bool gameroom_run(GameRoom *game_room) {
+    if (game_room == NULL) return false;
+
+    LOG("GameRoom [%d] : Début de la boucle de jeu TCP.", game_room->game_room_id);
+    bool game_room_terminated = false;
+    time_t start_time = time(NULL);
+
+
+    fd_set readfds;
+    struct timeval tv;
+    tv.tv_sec = SELECT_WAITING_TIME;
+    tv.tv_usec = 0;
+
+    // La boucle tourne tant qu'il n'y a pas de gagnant déclaré (ou d'égalité) et d'erreurs
+    while (game_room->winner_id == -1 && !game_room_terminated) {
+
+        FD_ZERO(&readfds);
+        FD_SET(game_room->socket, &readfds);
+
+        int activity = select(game_room->socket + 1, &readfds, NULL, NULL, &tv);
+
+        if (activity < 0) {
+            LOG("GameRoom [%d] : Erreur sur le select().", game_room->game_room_id);
+            game_room_terminated = true;
+        }
+        else if (activity == 0) {
+            // Le select a expiré (Timeout régulier de SELECT_WAITING_TIME)
+            if (game_room->player_connected_counter < 2) {
+                if (difftime(time(NULL), start_time) > GAMEROOM_CONNECTION_TIMEOUT) {
+                    LOG("GameRoom [%d] : Timeout, les joueurs ne se sont pas connectés à temps.", game_room->game_room_id);
+                    game_room_terminated = true;
+                }
+            }
+        }
+        else if (FD_ISSET(game_room->socket, &readfds)){
+            chessRequest req;
+            struct sockaddr_storage client_addr;
+            socklen_t addr_len = sizeof(client_addr);
+
+            int client_socket = gameroom_accept_request(game_room, &req, (struct sockaddr *)&client_addr, &addr_len);
+
+            if (client_socket >= 0) {
+                chessResponse res;
+                gameroom_process_request(game_room, &req, &res);
+                send(client_socket, &res, sizeof(chessResponse), MSG_NOSIGNAL);
+                close(client_socket);
+            }
+        }
+    }
+
+    LOG("GameRoom [%d] : Fin de la boucle de jeu TCP.", game_room->game_room_id);
+
+    return !game_room_terminated;
 }
