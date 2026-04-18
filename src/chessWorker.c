@@ -48,7 +48,9 @@ static bool chess_worker_send_to_server(chessWorker *cw, const chessRequest *req
     return true;
 }
 
-// Thread d'arrière-plan chargé d'attendre la fin des processus fils (GameRooms)
+/**
+ * @brief Thread d'arrière-plan chargé d'attendre la fin des processus fils (GameRooms).
+ */
 static void* gameroom_reaper_thread(void* arg) {
     chessWorker* cw = (chessWorker*)arg;
     pid_t pid;
@@ -87,42 +89,120 @@ static void* gameroom_reaper_thread(void* arg) {
     }
 }
 
-bool chess_worker_init(chessWorker *cw, int worker_port, const char* server_ip, int server_port) {
-    memset(cw, 0, sizeof(chessWorker));
+/**
+ * @brief Thread chargé d'écouter les rapports de fin de partie normaux envoyés par les processus fils.
+ */
+static void* gameroom_ipc_thread(void* arg) {
+    chessWorker* cw = (chessWorker*)arg;
+    terminateGameRoomRequestContent report;
 
-    cw->server_addr.sin_family = AF_INET;
-    cw->server_addr.sin_port = htons(server_port);
-    inet_pton(AF_INET, server_ip, &cw->server_addr.sin_addr);
+    LOG("Thread IPC démarré. En attente des rapports de GameRooms...");
 
-    if (!gameroom_manager_init(&cw->gameroom_manager)) {
-        return false;
+    while (read(cw->ipc_pipe[0], &report, sizeof(terminateGameRoomRequestContent)) > 0) {
+        LOG("Rapport IPC reçu de la GameRoom [%d]. Raison: %d, Gagnant: %d",
+            report.game_id, report.termination_type, report.winner_id);
+
+        chessRequest req;
+        chessResponse res;
+        memset(&req, 0, sizeof(chessRequest));
+
+        req.type = REQ_TERMINATE_GAME_ROOM;
+        req.content.terminate_game_room_request_content = report;
+
+        // On envoie au serveur avec notre fonction générique (qui s'occupe de l'ouverture/fermeture TCP)
+        if (!chess_worker_send_to_server(cw, &req, &res)) {
+            LOG("Erreur: Impossible de transmettre le rapport de la salle [%d] au serveur principal.", report.game_id);
+        }
     }
+    return NULL;
+}
 
+/**
+ * @brief Initialise le socket d'écoute du worker.
+ * @param cw Pointeur vers le Worker.
+ * @param worker_port Port souhaité (0 pour dynamique).
+ * @return true si la configuration réseau a réussi, false sinon.
+ */
+static bool init_worker_socket(chessWorker *cw, int worker_port) {
     cw->address.sin_family = AF_INET;
     cw->address.sin_addr.s_addr = INADDR_ANY;
     cw->address.sin_port = htons(worker_port <= 0 ? 0 : worker_port);
 
+    // Ouverture du socket
     cw->socket = CHECK(socket(PF_INET, SOCK_STREAM, 0), "Failed to open socket");
 
+    // Bind
     CHECK(bind(cw->socket, (struct sockaddr*) &cw->address, sizeof(cw->address)),
           "Failed to bind socket to network address");
 
+    // Récupération du port si l'OS l'a assigné dynamiquement
     if (worker_port <= 0) {
         socklen_t len = sizeof(cw->address);
         if (getsockname(cw->socket, (struct sockaddr *)&cw->address, &len) == -1) {
-            perror("Failed to retrieve assigned port");
+            LOG("Failed to retrieve assigned port"); // Remplacé perror par LOG pour l'homogénéité
             return false;
         }
     }
 
+    // Écoute
     CHECK(listen(cw->socket, 128), "Failed to listen on socket");
 
+    return true;
+}
+
+/**
+ * @brief Prépare les canaux de communication et lance les threads d'arrière-plan.
+ * @param cw Pointeur vers le Worker.
+ * @return true si les threads sont lancés avec succès, false sinon.
+ */
+static bool init_worker_threads(chessWorker *cw) {
+    // Création du pipe IPC global
+    if (pipe(cw->ipc_pipe) == -1) {
+        LOG("Erreur fatale : Impossible de créer le pipe IPC");
+        return false;
+    }
+
+    // Lancement du thread IPC
+    pthread_t ipc_tid;
+    if (pthread_create(&ipc_tid, NULL, gameroom_ipc_thread, (void*)cw) != 0) {
+        LOG("Erreur : Impossible de créer le thread IPC");
+        return false;
+    }
+    pthread_detach(ipc_tid);
+
+    // Lancement du thread Reaper
     pthread_t reaper_tid;
     if (pthread_create(&reaper_tid, NULL, gameroom_reaper_thread, (void*)cw) != 0) {
         LOG("Erreur: Impossible de créer le reaper thread");
         return false;
     }
     pthread_detach(reaper_tid);
+
+    return true;
+}
+
+bool chess_worker_init(chessWorker *cw, int worker_port, const char* server_ip, int server_port) {
+    memset(cw, 0, sizeof(chessWorker));
+
+    // Configuration des informations du Serveur Principal
+    cw->server_addr.sin_family = AF_INET;
+    cw->server_addr.sin_port = htons(server_port);
+    inet_pton(AF_INET, server_ip, &cw->server_addr.sin_addr);
+
+    // Initialisation du gestionnaire de GameRooms (et de son mutex)
+    if (!gameroom_manager_init(&cw->gameroom_manager)) {
+        return false;
+    }
+
+    // Configuration du réseau et du socket d'écoute
+    if (!init_worker_socket(cw, worker_port)) {
+        return false;
+    }
+
+    // Lancement des processus d'arrière-plan (Threads & Pipe)
+    if (!init_worker_threads(cw)) {
+        return false;
+    }
 
     return true;
 }
@@ -178,13 +258,15 @@ static void handle_create_gameroom(chessWorker *cw, const createGameRoomRequestC
     // === Initialisation d'un worker_gameroom ===
     else if (pid == 0) {
         close(pipefd[0]);
+        close(cw->ipc_pipe[0]);
         close(cw->socket);
 
-        char str_room_id[16], str_white_id[16], str_black_id[16], str_pipe_fd[16];
+        char str_room_id[16], str_white_id[16], str_black_id[16], str_pipe_fd[16], str_ipc_pipe[16];
         snprintf(str_room_id, sizeof(str_room_id), "%d", room_id);
         snprintf(str_white_id, sizeof(str_white_id), "%d", data->game_info.white_id);
         snprintf(str_black_id, sizeof(str_black_id), "%d", data->game_info.black_id);
         snprintf(str_pipe_fd, sizeof(str_pipe_fd), "%d", pipefd[1]);
+        snprintf(str_ipc_pipe, sizeof(str_ipc_pipe), "%d", cw->ipc_pipe[1]);
 
         char *args[] = {
             "./worker_gameroom",
@@ -192,13 +274,14 @@ static void handle_create_gameroom(chessWorker *cw, const createGameRoomRequestC
             str_white_id,
             str_black_id,
             str_pipe_fd,
+            str_ipc_pipe,
             NULL
         };
 
         execv(args[0], args);
 
         // Si execv échoue
-        LOG("ERREUR FATALE: execv a échoué. Le fichier ./worker_gameroom existe-t-il ?");
+        LOG("ERREUR FATALE: execv a échoué.");
         exit(EXIT_FAILURE);
     }
     else {
@@ -260,6 +343,17 @@ void chess_worker_process_request(chessWorker *cw, const chessRequest *req, ches
 void chess_worker_free(chessWorker *cw) {
     if (cw->socket > 0) {
         close(cw->socket);
+        cw->socket = -1;
     }
+
+    if (cw->ipc_pipe[0] > 0) {
+        close(cw->ipc_pipe[0]);
+        cw->ipc_pipe[0] = -1;
+    }
+    if (cw->ipc_pipe[1] > 0) {
+        close(cw->ipc_pipe[1]);
+        cw->ipc_pipe[1] = -1;
+    }
+
     gameroom_manager_free(&cw->gameroom_manager);
 }
