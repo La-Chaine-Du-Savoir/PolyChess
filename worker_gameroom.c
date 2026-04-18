@@ -5,6 +5,104 @@
 
 #include "include/gameRoom.h"
 
+typedef enum {
+    UDP_TYPE_HELLO = 0,
+    UDP_TYPE_CHAT_MSG = 1
+} UdpPacketType;
+
+// Le paquet pour s'enregistrer
+typedef struct {
+    UdpPacketType type; // Sera toujours UDP_TYPE_HELLO
+    int user_id;
+} UdpHelloPacket;
+
+// Le paquet pour envoyer un message
+typedef struct {
+    UdpPacketType type; // Sera toujours UDP_TYPE_CHAT_MSG
+    int sender_id;
+    char text[256];
+} UdpChatPacket;
+
+// --- THREAD UDP CHAT ---
+void* udp_chat_thread_func(void* arg) {
+    GameRoom* gr = (GameRoom*)arg;
+
+    // Un buffer assez grand pour recevoir n'importe quel type de paquet
+    char buffer[1024];
+
+    while (gr->winner_id == -1) {
+        fd_set readfds;
+        FD_ZERO(&readfds);
+        FD_SET(gr->chat_udp_socket, &readfds);
+
+        struct timeval tv;
+        tv.tv_sec = 1;
+        tv.tv_usec = 0;
+
+        int activity = select(gr->chat_udp_socket + 1, &readfds, NULL, NULL, &tv);
+
+        if (activity > 0 && FD_ISSET(gr->chat_udp_socket, &readfds)) {
+            struct sockaddr_in client_addr;
+            socklen_t addr_len = sizeof(client_addr);
+
+            ssize_t bytes_received = recvfrom(gr->chat_udp_socket, buffer, sizeof(buffer), 0,
+                                              (struct sockaddr*)&client_addr, &addr_len);
+
+            if (bytes_received >= sizeof(UdpPacketType)) {
+                UdpPacketType* packet_type = (UdpPacketType*)buffer;
+
+                // 3. Routage selon le type
+                if (*packet_type == UDP_TYPE_HELLO && bytes_received == sizeof(UdpHelloPacket)) {
+                    UdpHelloPacket* hello = (UdpHelloPacket*)buffer;
+
+                    // TODO: Tu vas devoir modifier un peu ta fonction gameroom_handle_udp_hello
+                    // pour lui passer hello->user_id et client_addr au lieu qu'elle fasse
+                    // elle-même le recvfrom.
+                    gameroom_register_udp_client(gr, hello->user_id, &client_addr, CHANNEL_CHAT);
+
+                }
+                else if (*packet_type == UDP_TYPE_CHAT_MSG && bytes_received == sizeof(UdpChatPacket)) {
+                    UdpChatPacket* chat_msg = (UdpChatPacket*)buffer;
+
+                    // TODO: Ton ancienne broadcast_message prenait un char*.
+                    // Maintenant, il vaut mieux lui passer le UdpChatPacket complet (buffer)
+                    // pour le renvoyer tel quel à tous les viewers (sauf à l'expéditeur si tu veux).
+                    broadcast_chat_packet(gr, buffer, bytes_received, chat_msg->sender_id);
+                }
+            }
+        }
+    }
+    LOG("Thread UDP Chat terminé.");
+    return NULL;
+}
+
+// --- THREAD UDP BOARD ---
+void* udp_board_thread_func(void* arg) {
+    GameRoom* gr = (GameRoom*)arg;
+
+    const int TICK_RATE_USEC = 200000;
+
+    while (gr->winner_id == -1) {
+        fd_set readfds;
+        FD_ZERO(&readfds);
+        FD_SET(gr->board_udp_socket, &readfds);
+
+        struct timeval tv;
+        tv.tv_sec = 0;
+        tv.tv_usec = TICK_RATE_USEC;
+
+        int activity = select(gr->board_udp_socket + 1, &readfds, NULL, NULL, &tv);
+
+        if (activity > 0 && FD_ISSET(gr->board_udp_socket, &readfds)) {
+            gameroom_handle_udp_hello(gr, gr->board_udp_socket, CHANNEL_BOARD);
+        }
+
+        broadcast_board(gr);
+    }
+
+    LOG("Thread UDP Board terminé.");
+    return NULL;
+}
 
 int main(int argc, char *argv[]) {
     // Vérification du nombre d'arguments
