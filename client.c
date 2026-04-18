@@ -474,8 +474,88 @@ int main(int argc, char *argv[]) {
                     // TODO: Demander ID du salon, envoyer REQ_JOIN_GAME_ROOM, recevoir ports UDP, puis lancer boucle de jeu
                     break;
                 case 3:
-                    printf("\n[ ] Historique des parties... (En cours de développement)\n");
-                    // TODO: Envoyer une requête TCP pour récupérer la liste des parties jouées
+                    printf("\n[ ] Récupération de ton historique de parties...\n");
+                    
+                    chessRequest history_req;
+                    history_req.type = REQ_GET_CHESS_HISTORY;
+                    history_req.content.get_chess_history_content.user_id = client.current_user_id;
+
+                    chessResponse history_res;
+                    if (send_request_and_get_response(&client, &history_req, &history_res)) {
+                        if (history_res.type == RES_GET_CHESS_HISTORY && history_res.content.get_chess_history_content.success) {
+                            
+                            int nb_parties = history_res.content.get_chess_history_content.count;
+                            
+                            if (nb_parties == 0) {
+                                printf("\nTu n'as joué aucune partie pour le moment.\n");
+                            } else {
+                                printf("\n=== TON HISTORIQUE (%d dernières parties) ===\n", nb_parties);
+                                
+                                for (int i = 0; i < nb_parties; i++) {
+                                    ChessHistory *h = &history_res.content.get_chess_history_content.history[i];
+                                    printf("%d) [Blancs] %s (ID:%d)  VS  [Noirs] %s (ID:%d) - %d coups joués\n", 
+                                           i + 1, 
+                                           h->white_username, h->white_id, 
+                                           h->black_username, h->black_id,
+                                           h->count);
+                                }
+                                printf("=============================================\n");
+
+                                // --- LOGIQUE DU REPLAY INTERACTIF ---
+                                int choix_partie = 0;
+                                printf("\nEntrez le numéro de la partie à revoir (0 pour retourner au menu) : ");
+                                if (scanf("%d", &choix_partie) != 1) {
+                                    while(getchar() != '\n'); // Vide le buffer
+                                    choix_partie = 0;
+                                }
+                                while(getchar() != '\n'); // Consomme le \n
+
+                                if (choix_partie > 0 && choix_partie <= nb_parties) {
+                                    ChessHistory *h = &history_res.content.get_chess_history_content.history[choix_partie - 1];
+                                    int current_move = 0;
+                                    bool replay_actif = true;
+                                    char action[10];
+
+                                    while(replay_actif) {
+                                        // Reconstruire le plateau depuis le début jusqu'au coup courant
+                                        ChessBoard plateau_replay;
+                                        board_setup_classic(&plateau_replay);
+                                        for(int i = 0; i < current_move; i++) {
+                                            board_apply_move(&plateau_replay, &h->moves[i]);
+                                        }
+
+                                        // Affichage
+                                        printf("\n\n--- REPLAY : Coup %d / %d ---\n", current_move, h->count);
+                                        board_print(&plateau_replay);
+
+                                        // Navigation
+                                        printf("\nAction : [S]uivant, [P]récédent, [Q]uitter : ");
+                                        fgets(action, sizeof(action), stdin);
+                                        enlever_saut_ligne(action);
+
+                                        if (action[0] == 'q' || action[0] == 'Q') {
+                                            replay_actif = false;
+                                        } 
+                                        else if ((action[0] == 's' || action[0] == 'S' || action[0] == '\0') && current_move < h->count) {
+                                            // 's' ou juste Entrée vide fait avancer
+                                            current_move++;
+                                        } 
+                                        else if ((action[0] == 'p' || action[0] == 'P') && current_move > 0) {
+                                            current_move--;
+                                        }
+                                        else {
+                                            printf("Action impossible ou limite atteinte.\n");
+                                        }
+                                    }
+                                }
+                                // ------------------------------------
+                            }
+                        } else {
+                            printf("[-] Le serveur n'a pas pu récupérer l'historique.\n");
+                        }
+                    } else {
+                        printf("[-] Erreur de communication avec le serveur.\n");
+                    }
                     break;
                 case 4:
                     printf("\nDéconnexion en cours...\n");
