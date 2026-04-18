@@ -1,41 +1,60 @@
 #ifndef CHESS_WORKER_H
 #define CHESS_WORKER_H
 
+#include <netinet/in.h>
 #include "chessRequest.h"
+#include "chessResponse.h"
 #include "gameroomManager.h"
 
-
 /**
- * Structure d'un worker
- * @param gameroom_manager Gestionnaire des gamerooms du worker.
- * @param server_addr Adresse du serveur.
+ * @struct chessWorker
+ * @brief Structure représentant un worker supervisant plusieurs salons de jeu.
  */
 typedef struct {
-    GameroomManager gameroom_manager;
-    struct sockaddr_in server_addr;
-    struct sockaddr_in address;
-    int socket;
+    GameroomManager gameroom_manager; /**< Gestionnaire des processus fils (GameRooms) */
+    struct sockaddr_in server_addr;    /**< Adresse réseau du serveur principal (pour la déclaration) */
+    struct sockaddr_in address;        /**< Adresse réseau locale sur laquelle le worker écoute */
+    int socket;                        /**< Socket d'écoute du worker pour recevoir les ordres du serveur */
 } chessWorker;
 
+/**
+ * @brief Initialise le worker, crée la socket d'écoute et lance le thread de nettoyage (Reaper).
+ * @param cw Pointeur vers l'instance du worker.
+ * @param worker_port Port souhaité pour le worker (0 pour une attribution automatique).
+ * @param server_ip IP du serveur principal.
+ * @param server_port Port du serveur principal.
+ * @return true en cas de succès, false sinon.
+ */
 bool chess_worker_init(chessWorker *cw, int worker_port, const char* server_ip, int server_port);
 
 /**
- * Attend une connexion serveur et lit la requête entrante.
+ * @brief Envoie une requête de déclaration au serveur principal pour se faire enregistrer.
+ * @param cw Pointeur vers l'instance du worker.
+ * @return true si le serveur a accepté le worker, false sinon.
+ */
+bool chess_worker_declare_to_server(chessWorker *cw);
+
+/**
+ * @brief Attend une connexion entrante (du serveur principal) et lit la requête associée.
  * @param cw Pointeur vers l'instance du worker.
  * @param req Pointeur vers la structure où stocker la requête lue.
- * @param addr_len Pointeur vers la longueur de la structure d'adresse.
-* @return Le socket du client accepté (>= 0) en cas de succès, -1 en cas d'erreur.
+ * @param addr_len Pointeur vers la longueur de la structure d'adresse du client.
+ * @return Le socket du client accepté (>= 0) en cas de succès, -1 en cas d'erreur.
  */
 int chess_worker_accept_request(chessWorker *cw, chessRequest *req, socklen_t *addr_len);
 
 /**
- * Traite une requête d'échec et génère la réponse correspondante.
+ * @brief Analyse la requête reçue et déclenche l'action appropriée (ex: création de salon via fork/exec).
  * @param cw Pointeur vers l'instance du worker.
- * @param req Pointeur constant vers la requête entrante (lecture seule).
- * @param res Pointeur vers la structure de réponse à remplir par la fonction.
+ * @param req Requête entrante.
+ * @param res Réponse à remplir.
  */
 void chess_worker_process_request(chessWorker *cw, const chessRequest *req, chessResponse *res);
 
+/**
+ * @brief Libère les ressources du worker et ferme la socket d'écoute.
+ * @param cw Pointeur vers l'instance du worker.
+ */
 void chess_worker_free(chessWorker *cw);
 
 #endif

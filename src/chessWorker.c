@@ -9,6 +9,45 @@
 #include <pthread.h>
 #include <arpa/inet.h>
 
+/**
+ * @brief Établit une connexion éphémère au serveur principal, envoie une requête et lit la réponse.
+ * @param cw Pointeur vers le Worker (contenant l'adresse du serveur).
+ * @param req Pointeur vers la requête prête à être envoyée.
+ * @param res Pointeur vers la structure où stocker la réponse du serveur.
+ * @return true si l'échange réseau a réussi de bout en bout, false sinon.
+ */
+static bool chess_worker_send_to_server(chessWorker *cw, const chessRequest *req, chessResponse *res) {
+
+    int sock = socket(AF_INET, SOCK_STREAM, 0);
+    if (sock < 0) {
+        LOG("Erreur : Impossible de créer le socket client vers le serveur.");
+        return false;
+    }
+
+    if (connect(sock, (struct sockaddr *)&cw->server_addr, sizeof(cw->server_addr)) < 0) {
+        LOG("Erreur : Connexion au serveur principal refusée.");
+        close(sock);
+        return false;
+    }
+
+    if (send(sock, req, sizeof(chessRequest), 0) < 0) {
+        LOG("Erreur : Échec de l'envoi de la requête au serveur principal.");
+        close(sock);
+        return false;
+    }
+
+    ssize_t bytes_received = recv(sock, res, sizeof(chessResponse), MSG_WAITALL);
+
+    close(sock);
+
+    if (bytes_received != sizeof(chessResponse)) {
+        LOG("Erreur : Réponse du serveur incomplète ou connexion coupée.");
+        return false;
+    }
+
+    return true;
+}
+
 // Thread d'arrière-plan chargé d'attendre la fin des processus fils (GameRooms)
 static void* gameroom_reaper_thread(void* arg) {
     chessWorker* cw = (chessWorker*)arg;
@@ -82,23 +121,38 @@ bool chess_worker_init(chessWorker *cw, int worker_port, const char* server_ip, 
 }
 
 bool chess_worker_declare_to_server(chessWorker *cw) {
-    // Code pour se connecter au serveur principal, lui envoyer l'IP/Port d'écoute 
-    // de ce worker, et attendre son accusé de réception (ACK).
-    LOG("Envoi de la requête de déclaration au serveur...");
-    return true; // À implémenter avec tes requêtes réseaux
+    LOG("Tentative de déclaration auprès du serveur principal...");
+
+    chessRequest req = {0};
+    chessResponse res = {0};
+
+    req.type = REQ_DECLARE_WORKER;
+    req.content.declare_worker_content.listen_port = ntohs(cw->address.sin_port);
+
+    if (!chess_worker_send_to_server(cw, &req, &res)) {
+        return false;
+    }
+
+    if (res.type == RES_DECLARE_WORKER && res.content.declare_worker_content.success) {
+        LOG("Succès : Le Worker est officiellement enregistré !");
+        return true;
+    }
+
+    LOG("Échec : Le serveur a refusé l'enregistrement du Worker.");
+    return false;
 }
 
 int chess_worker_accept_request(chessWorker *cw, chessRequest *req, socklen_t *addr_len) {
     struct sockaddr_in client_addr;
-    int client_socket = accept(cw->socket, (struct sockaddr*)&client_addr, addr_len);
-    
-    if (client_socket >= 0) {
-        ssize_t bytes = recv(client_socket, req, sizeof(chessRequest), MSG_WAITALL);
+    int server_socket = accept(cw->socket, (struct sockaddr*)&client_addr, addr_len);
+
+    if (server_socket >= 0) {
+        ssize_t bytes = recv(server_socket, req, sizeof(chessRequest), MSG_WAITALL);
         if (bytes != sizeof(chessRequest)) {
             req->type = REQ_BAD_REQUEST;
         }
     }
-    return client_socket;
+    return server_socket;
 }
 
 static void handle_create_gameroom(chessWorker *cw, const createGameRoomRequestContent *data, chessResponse *res){
@@ -189,7 +243,6 @@ void chess_worker_process_request(chessWorker *cw, const chessRequest *req, ches
         handle_unsuported_action(res);
         break;
     }
-
 }
 
 void chess_worker_free(chessWorker *cw) {

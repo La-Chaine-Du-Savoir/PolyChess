@@ -57,6 +57,7 @@ typedef struct {
 } createGameRoomRequestContent;
 
 typedef struct {
+    int listen_port;
 } declareWorkerRequestContent;
 
 
@@ -82,7 +83,7 @@ typedef struct
 } movePieceRequestContent;
 
 typedef enum {
-    WORKER_FAILURE,
+    GAMEROOM_FAILURE,
     PLAYER_NOT_CONNECTED,
     GAME_FINISHED,
 } GameRoomTerminationType;
@@ -103,6 +104,7 @@ typedef union {
     joinGameRoomRequestContent join_game_content;
     abandonGameRequestContent abandon_game_content;
     leaveGameRoomRequestContent leave_game_content;
+    terminateGameRoomRequestContent terminate_game_room_request_content;
     movePieceRequestContent move_piece_content;
 }chessRequestContent;
 

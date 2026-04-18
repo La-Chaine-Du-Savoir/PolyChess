@@ -1,7 +1,7 @@
 #include "chessWorker.h"
 #include "chessRequest.h"
 #include "chessResponse.h"
-#include "utils.h" // Supposé contenir LOG, CHECK_NULL, etc.
+#include "utils.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,7 +9,9 @@
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <unistd.h>
+#include <sys/types.h>
 #include <signal.h>
+
 
 static chessWorker worker;
 
@@ -42,41 +44,42 @@ int main(int argc, char *argv[]) {
 
     printf("INITIALISATION DU WORKER\n");
 
-    // Initialisation du worker (qui va aussi lancer le Reaper Thread)
+    // Initialisation du worker (bind, listen, et lance le Reaper Thread)
     if (!chess_worker_init(&worker, worker_port, server_ip, server_port)) {
         fprintf(stderr, "Erreur lors de l'initialisation du Worker.\n");
         return EXIT_FAILURE;
     }
 
-    // Gestion des signaux pour quitter proprement
-    signal(SIGTERM, term);
-    signal(SIGINT, term);
+    struct sigaction sa;
+    sa.sa_handler = term;
+    sa.sa_flags = SA_RESTART;
+    sigaction(SIGTERM, &sa, NULL);
+    sigaction(SIGINT, &sa, NULL);
 
     // Déclaration auprès du serveur principal
     if (!chess_worker_declare_to_server(&worker)) {
         LOG("Impossible de se déclarer auprès du serveur.");
         close_all();
+        exit(EXIT_FAILURE);
     }
 
-    printf("Worker prêt. En attente d'ordres du serveur principal...\n");
+    printf("Worker prêt. Écoute sur le port %d. En attente d'ordres...\n", ntohs(worker.address.sin_port));
     printf("-------------------------------------------\n");
 
     socklen_t addr_len = sizeof(struct sockaddr_in);
-    chessRequest request;
+
     while (1) {
+        chessRequest request;
         chessResponse response = {0};
 
-        int client_socket = chess_worker_accept_request(&worker, &request, &addr_len);
-        if (client_socket < 0) {
-            continue;
+        int server_socket = chess_worker_accept_request(&worker, &request, &addr_len);
+
+        if (server_socket < 0) {
+            continue; // Erreur réseau passagère, on attend la connexion suivante
         }
 
         chess_worker_process_request(&worker, &request, &response);
-
-        send(client_socket, &response, sizeof(chessResponse), MSG_NOSIGNAL);
-
-        close(client_socket);
+        send(server_socket, &response, sizeof(chessResponse), MSG_NOSIGNAL);
+        close(server_socket);
     }
-
-    return 0;
 }
