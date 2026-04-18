@@ -48,10 +48,9 @@ bool gameroom_manager_add_gameroom(GameroomManager *gm, GameRoomInfo *room);
  * @brief Retire un gameroom spécifique de la liste.
  * @param gm Pointeur vers le manager.
  * @param pid Pid de la gameroom à supprimer.
- * @return true si l'opération a réussi et false sinon.
- * @note Si le gameroom retiré était avant ou sur le schedulerIndex, celui-ci est ajusté.
+ * @return la gameroomID si l'opération a réussi et -1 sinon.
  */
-bool gameroom_manager_remove(GameroomManager *gm, int pid);
+int gameroom_manager_remove(GameroomManager *gm, int pid);
 
 /**
  * @brief Retourne le nombre actuel de gamerooms enregistrés.

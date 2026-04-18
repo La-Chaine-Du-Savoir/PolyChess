@@ -64,13 +64,24 @@ static void* gameroom_reaper_thread(void* arg) {
 
             // Verrouillage pour éviter un conflit avec le père qui ajoute une GameRoom
             pthread_mutex_lock(&cw->gameroom_manager.mutex);
-            gameroom_manager_remove(&cw->gameroom_manager, pid);
+            int room_id = gameroom_manager_remove(&cw->gameroom_manager, pid);
             pthread_mutex_unlock(&cw->gameroom_manager.mutex);
 
             if (WIFEXITED(status)) {
                 LOG("La GameRoom %d s'est arrêtée proprement.", pid);
             } else if (WIFSIGNALED(status)) {
                 LOG("Alerte : La GameRoom %d a crashé.", pid);
+                // Prévenir le serveur du crash
+                chessRequest req;
+                chessResponse res;
+                memset(&req, 0, sizeof(chessRequest));
+                req.type = REQ_TERMINATE_GAME_ROOM;
+                req.content.terminate_game_room_request_content.game_id = room_id;
+                req.content.terminate_game_room_request_content.termination_type = GAMEROOM_FAILURE;
+
+                if (!chess_worker_send_to_server(cw, &req, &res)) {
+                    LOG("Impossible de prévenir le serveur principal du crash de la salle.");
+                }
             }
         }
     }
