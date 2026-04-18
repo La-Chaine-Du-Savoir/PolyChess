@@ -131,22 +131,35 @@ static void handle_get_assigned_game(chessServer *cs, const getAssignedGameReque
     res->content.get_assigned_game_content.success = isOK;
 }
 
-static void handle_declare_worker(chessServer *cs, struct sockaddr_storage *client_addr, chessResponse *res){
+static void handle_declare_worker(chessServer *cs, const declareWorkerRequestContent *data, struct sockaddr_storage *client_addr, chessResponse *res){
     res->type = RES_DECLARE_WORKER;
+    struct sockaddr_storage worker_addr;
+    worker_addr = *client_addr;
+
+    if (worker_addr.ss_family == AF_INET) {
+        ((struct sockaddr_in *)&worker_addr)->sin_port = htons(data->listen_port);
+    } else if (worker_addr.ss_family == AF_INET6) {
+        ((struct sockaddr_in6 *)&worker_addr)->sin6_port = htons(data->listen_port);
+    }
+
     res->content.declare_worker_content.success = worker_manager_add(
         &cs->worker_manager, 
-        client_addr
+        &worker_addr
     );
     if (res->content.declare_worker_content.success) {
-        char ip_str[INET_ADDRSTRLEN];
+        char ip_str[INET6_ADDRSTRLEN] = {0};
         in_port_t port;
-        if (client_addr->ss_family == AF_INET) {
-            struct sockaddr_in *addr_in = (struct sockaddr_in *)client_addr;
+        if (worker_addr.ss_family == AF_INET) {
+            struct sockaddr_in *addr_in = (struct sockaddr_in *)&worker_addr;
             inet_ntop(AF_INET, &(addr_in->sin_addr), ip_str, INET_ADDRSTRLEN);
             port = ntohs(addr_in->sin_port);
+        } else if (worker_addr.ss_family == AF_INET6) {
+            struct sockaddr_in6 *addr_in6 = (struct sockaddr_in6 *)&worker_addr;
+            inet_ntop(AF_INET6, &(addr_in6->sin6_addr), ip_str, INET6_ADDRSTRLEN);
+            port = ntohs(addr_in6->sin6_port);
         } else {
-            inet_ntop(AF_INET6, &(((struct sockaddr_in6 *)client_addr)->sin6_addr), ip_str, INET6_ADDRSTRLEN);
-            port = ntohs(((struct sockaddr_in6 *)client_addr)->sin6_port);
+            strcpy(ip_str, "unknown");
+            port = 0;
         }
 
         LOG("Worker declared at %s:%d", ip_str, port);
@@ -180,7 +193,7 @@ void chess_server_process_request(chessServer *cs, struct sockaddr_storage *clie
         handle_get_assigned_game(cs, &req->content.get_assigned_game_content, res);
         break;
     case REQ_DECLARE_WORKER:
-        handle_declare_worker(cs, client_addr, res);
+        handle_declare_worker(cs, &req->content.declare_worker_content, client_addr, res);
         break;
     case REQ_BAD_REQUEST:
         handle_bad_request(res);
