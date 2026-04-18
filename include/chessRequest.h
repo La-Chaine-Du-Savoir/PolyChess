@@ -1,7 +1,8 @@
 #ifndef CHESS_REQUEST_H
 #define CHESS_REQUEST_H
 #include "chessBoard.h"
-#include "matchmakingManager.h"
+#include "poolType.h"
+#include "chessHistory.h"
 
 typedef enum {
     // Serveur
@@ -10,6 +11,9 @@ typedef enum {
     REQ_JOIN_MATCHMAKING,
     REQ_GET_ASSIGNED_GAME,
     REQ_DECLARE_WORKER,
+    REQ_DECLARE_END_GAME,
+    REQ_GET_CHESS_HISTORY,
+    REQ_GET_CURRENT_GAMES,
 
     // Gameroom
     REQ_MOVEMENT,
@@ -46,6 +50,28 @@ typedef struct {
 
 typedef struct {
 } declareWorkerRequestContent;
+
+typedef enum {
+    CANCELED,
+    WHITE_WINS,
+    BLACK_WINS,
+    DRAW
+} GameResult;
+
+typedef struct {
+    int game_id;
+    GameResult result;
+    int winner_id;
+    ChessHistory history;
+} declareEndGameRequestContent;
+
+typedef struct {
+    int user_id;
+} getChessHistoryRequestContent;
+
+typedef struct {
+} getCurrentGamesRequestContent;
+
 
 
 // ------------------------------------------------------
@@ -87,6 +113,9 @@ typedef union {
     joinMatchmakingRequestContent join_matchmaking_content;
     getAssignedGameRequestContent get_assigned_game_content;
     declareWorkerRequestContent declare_worker_content;
+    declareEndGameRequestContent declare_end_game_content;
+    getChessHistoryRequestContent get_chess_history_content;
+    getCurrentGamesRequestContent get_current_games_content;
     joinGameRoomRequestContent join_game_content;
     abandonGameRequestContent abandon_game_content;
     leaveGameRoomRequestContent leave_game_content;

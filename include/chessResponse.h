@@ -3,6 +3,7 @@
 
 #include "chessRequest.h"
 #include "storageManager.h"
+#include "gameRegistry.h"
 
 typedef enum {
     // Serveur
@@ -11,6 +12,9 @@ typedef enum {
     RES_JOIN_MATCHMAKING,
     RES_GET_ASSIGNED_GAME,
     RES_DECLARE_WORKER,
+    RES_DECLARE_END_GAME,
+    RES_GET_CHESS_HISTORY,
+    RES_GET_CURRENT_GAMES,
 
     // Gameroom
     RES_JOIN_GAME_ROOM,
@@ -49,6 +53,22 @@ typedef struct {
     bool success;
 } declareWorkerResponseContent;
 
+typedef struct {
+    bool success;
+} declareEndGameResponseContent;
+
+typedef struct {
+    bool success;
+    ChessHistory history[50];
+    size_t count;
+} getChessHistoryResponseContent;
+
+typedef struct {
+    bool success;
+    Game games[50];
+    size_t count;
+} getCurrentGamesResponseContent;
+
 // ------------------------------------------------------
 // -------------------- Gameroom ------------------------
 // ------------------------------------------------------
@@ -84,10 +104,13 @@ typedef union {
     joinMatchmakingResponseContent join_matchmaking_content;
     getAssignedGameResponseContent get_assigned_game_content;
     declareWorkerResponseContent declare_worker_content;
+    getChessHistoryResponseContent get_chess_history_content;
+    getCurrentGamesResponseContent get_current_games_content;
     joinGameRoomResponseContent join_game_content;
     leaveGameRoomResponseContent leave_game_content;
     movePieceResponseContent move_piece_content;
     abandonGameResponseContent abandon_game_content;
+    declareEndGameResponseContent declare_end_game_content;
 }chessResponseContent;
 
 typedef struct {

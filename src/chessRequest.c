@@ -7,6 +7,7 @@ const char* request_type_to_string(chessRequestType type) {
         case REQ_JOIN_MATCHMAKING: return "JOIN_MATCHMATCHMAKING";
         case REQ_GET_ASSIGNED_GAME: return "GET_ASSIGNED_GAME";
         case REQ_DECLARE_WORKER: return "DECLARE_WORKER";
+        case REQ_DECLARE_END_GAME: return "DECLARE_END_GAME";
         case REQ_MOVEMENT:   return "MOVEMENT";
         case REQ_LEAVE_GAME_ROOM: return "LEAVE_GAME_ROOM";
         case REQ_MOVE_PIECE:   return "MOVE_PIECE";
