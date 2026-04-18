@@ -204,6 +204,13 @@ static void handle_declare_end_game(chessServer *cs, const declareEndGameRequest
     storage_manager_add_history(&cs->storage_manager, &data->history);
 }
 
+static void handle_get_chess_history(chessServer *cs, const getChessHistoryRequestContent *data, chessResponse *res){
+    res->type = RES_GET_CHESS_HISTORY;
+    int count = storage_manager_get_last_histories_by_user(&cs->storage_manager, data->user_id, res->content.get_chess_history_content.history, 50);
+    res->content.get_chess_history_content.success = count >= 0;
+    res->content.get_chess_history_content.count = count >= 0 ? count : 0;
+}
+
 static void handle_bad_request(chessResponse *res) {
     res->type = RES_BAD_REQUEST; 
 }
@@ -235,6 +242,9 @@ void chess_server_process_request(chessServer *cs, struct sockaddr_storage *clie
         break;
     case REQ_DECLARE_END_GAME:
         handle_declare_end_game(cs, &req->content.declare_end_game_content, res);
+        break;
+    case REQ_GET_CHESS_HISTORY:
+        handle_get_chess_history(cs, &req->content.get_chess_history_content, res);
         break;
     case REQ_BAD_REQUEST:
         handle_bad_request(res);

@@ -12,6 +12,7 @@ typedef enum {
     RES_GET_ASSIGNED_GAME,
     RES_DECLARE_WORKER,
     RES_DECLARE_END_GAME,
+    RES_GET_CHESS_HISTORY,
 
     // Gameroom
     RES_JOIN_GAME_ROOM,
@@ -54,6 +55,12 @@ typedef struct {
     bool success;
 } declareEndGameResponseContent;
 
+typedef struct {
+    bool success;
+    ChessHistory history[50];
+    size_t count;
+} getChessHistoryResponseContent;
+
 // ------------------------------------------------------
 // -------------------- Gameroom ------------------------
 // ------------------------------------------------------
@@ -89,6 +96,7 @@ typedef union {
     joinMatchmakingResponseContent join_matchmaking_content;
     getAssignedGameResponseContent get_assigned_game_content;
     declareWorkerResponseContent declare_worker_content;
+    getChessHistoryResponseContent get_chess_history_content;
     joinGameRoomResponseContent join_game_content;
     leaveGameRoomResponseContent leave_game_content;
     movePieceResponseContent move_piece_content;
