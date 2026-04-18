@@ -526,6 +526,24 @@ int main(int argc, char *argv[]) {
 
                                         // Affichage
                                         printf("\n\n--- REPLAY : Coup %d / %d ---\n", current_move, h->count);
+                                        // Affichage du dernier coup 
+                                        if (current_move > 0) {
+                                            Move *dernier_coup = &h->moves[current_move - 1];
+                                            
+                                            // Transformation des (x,y) en (lettre,chiffre)
+                                            char col_dep = 'a' + dernier_coup->from.x;
+                                            char lig_dep = '1' + dernier_coup->from.y;
+                                            char col_arr = 'a' + dernier_coup->to.x;
+                                            char lig_arr = '1' + dernier_coup->to.y;
+                                            
+                                            // Le coup 0 est Blanc, le coup 1 est Noir, le coup 2 est Blanc...
+                                            const char* couleur = ((current_move - 1) % 2 == 0) ? "Blancs" : "Noirs";
+                                            
+                                            printf("Dernier coup : %s a joué %c%c -> %c%c\n", 
+                                                   couleur, col_dep, lig_dep, col_arr, lig_arr);
+                                        } else {
+                                            printf("Dernier coup : (Plateau initial)\n");
+                                        }
                                         board_print(&plateau_replay);
 
                                         // Navigation
