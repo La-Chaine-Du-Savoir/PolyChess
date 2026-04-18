@@ -10,6 +10,7 @@ typedef enum {
     REQ_JOIN_MATCHMAKING,
     REQ_GET_ASSIGNED_GAME,
     REQ_DECLARE_WORKER,
+    REQ_DECLARE_END_GAME,
 
     // Gameroom
     REQ_MOVEMENT,
@@ -46,6 +47,20 @@ typedef struct {
 
 typedef struct {
 } declareWorkerRequestContent;
+
+typedef enum {
+    CANCELED,
+    WHITE_WINS,
+    BLACK_WINS,
+    DRAW
+} GameResult;
+
+typedef struct {
+    int game_id;
+    GameResult result;
+    int winner_id;
+    ChessHistory history;
+} declareEndGameRequestContent;
 
 
 // ------------------------------------------------------
@@ -87,6 +102,7 @@ typedef union {
     joinMatchmakingRequestContent join_matchmaking_content;
     getAssignedGameRequestContent get_assigned_game_content;
     declareWorkerRequestContent declare_worker_content;
+    declareEndGameRequestContent declare_end_game_content;
     joinGameRoomRequestContent join_game_content;
     abandonGameRequestContent abandon_game_content;
     leaveGameRoomRequestContent leave_game_content;

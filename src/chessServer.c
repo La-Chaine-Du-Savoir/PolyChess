@@ -153,6 +153,57 @@ static void handle_declare_worker(chessServer *cs, struct sockaddr_storage *clie
     }
 }
 
+static void handle_declare_end_game(chessServer *cs, const declareEndGameRequestContent *data, chessResponse *res){
+    res->type = RES_DECLARE_END_GAME;
+    Game game;
+    bool found = game_registry_remove_by_id(&cs->game_registry, &game, data->game_id);
+    
+    res->content.declare_end_game_content.success = found;
+
+    if (!found || data->result == CANCELED) {
+        return;
+    }
+
+    // Récupérer les stats des deux joueurs
+    User white_player, black_player;
+    if (!storage_manager_get_user_by_id(&cs->storage_manager, game.white_id, &white_player) ||
+        !storage_manager_get_user_by_id(&cs->storage_manager, game.black_id, &black_player)) {
+        return;
+    }
+
+    // Mettre à jour les stats en fonction du résultat
+    switch (data->result) {
+        case WHITE_WINS:
+            white_player.wins++;
+            black_player.losses++;
+            break;
+        case BLACK_WINS:
+            black_player.wins++;
+            white_player.losses++;
+            break;
+        case DRAW:
+            white_player.draws++;
+            black_player.draws++;
+            break;
+        default:
+            return;
+    }
+
+    // Recalculer les ratios
+    int white_total = white_player.wins + white_player.losses + white_player.draws;
+    white_player.ratio = white_total > 0 ? (float)white_player.wins / white_total : 0.0f;
+
+    int black_total = black_player.wins + black_player.losses + black_player.draws;
+    black_player.ratio = black_total > 0 ? (float)black_player.wins / black_total : 0.0f;
+
+    // Sauvegarder les stats mises à jour
+    storage_manager_update_user(&cs->storage_manager, &white_player);
+    storage_manager_update_user(&cs->storage_manager, &black_player);
+
+    // Enregistrer l'historique de la partie
+    storage_manager_add_history(&cs->storage_manager, &data->history);
+}
+
 static void handle_bad_request(chessResponse *res) {
     res->type = RES_BAD_REQUEST; 
 }
@@ -181,6 +232,9 @@ void chess_server_process_request(chessServer *cs, struct sockaddr_storage *clie
         break;
     case REQ_DECLARE_WORKER:
         handle_declare_worker(cs, client_addr, res);
+        break;
+    case REQ_DECLARE_END_GAME:
+        handle_declare_end_game(cs, &req->content.declare_end_game_content, res);
         break;
     case REQ_BAD_REQUEST:
         handle_bad_request(res);

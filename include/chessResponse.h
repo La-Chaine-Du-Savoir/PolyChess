@@ -11,6 +11,7 @@ typedef enum {
     RES_JOIN_MATCHMAKING,
     RES_GET_ASSIGNED_GAME,
     RES_DECLARE_WORKER,
+    RES_DECLARE_END_GAME,
 
     // Gameroom
     RES_JOIN_GAME_ROOM,
@@ -48,6 +49,10 @@ typedef struct  {
 typedef struct {
     bool success;
 } declareWorkerResponseContent;
+
+typedef struct {
+    bool success;
+} declareEndGameResponseContent;
 
 // ------------------------------------------------------
 // -------------------- Gameroom ------------------------
@@ -88,6 +93,7 @@ typedef union {
     leaveGameRoomResponseContent leave_game_content;
     movePieceResponseContent move_piece_content;
     abandonGameResponseContent abandon_game_content;
+    declareEndGameResponseContent declare_end_game_content;
 }chessResponseContent;
 
 typedef struct {
