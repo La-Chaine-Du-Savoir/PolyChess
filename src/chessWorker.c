@@ -1,6 +1,6 @@
 #include "chessWorker.h"
 #include "utils.h"
-#include "gameRoom.h" // Nécessaire pour instancier la gameroom dans le fils
+#include "gameRoom.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -102,14 +102,11 @@ bool chess_worker_init(chessWorker *cw, int worker_port, const char* server_ip, 
     cw->address.sin_addr.s_addr = INADDR_ANY;
     cw->address.sin_port = htons(worker_port <= 0 ? 0 : worker_port);
 
-    // Opening the socket
     cw->socket = CHECK(socket(PF_INET, SOCK_STREAM, 0), "Failed to open socket");
 
-    // Binding the socket
     CHECK(bind(cw->socket, (struct sockaddr*) &cw->address, sizeof(cw->address)),
           "Failed to bind socket to network address");
 
-    // If port was 0 or lower, retrieve the assigned port number
     if (worker_port <= 0) {
         socklen_t len = sizeof(cw->address);
         if (getsockname(cw->socket, (struct sockaddr *)&cw->address, &len) == -1) {
@@ -118,7 +115,6 @@ bool chess_worker_init(chessWorker *cw, int worker_port, const char* server_ip, 
         }
     }
 
-    // Listening for connections
     CHECK(listen(cw->socket, 128), "Failed to listen on socket");
 
     pthread_t reaper_tid;
@@ -179,26 +175,31 @@ static void handle_create_gameroom(chessWorker *cw, const createGameRoomRequestC
         close(pipefd[0]);
         close(pipefd[1]);
     }
+    // === Initialisation d'un worker_gameroom ===
     else if (pid == 0) {
         close(pipefd[0]);
         close(cw->socket);
 
-        GameRoom game_room;
-        gameroom_init(&game_room, data->game_info.white_id, data->game_info.black_id);
-        game_room.game_room_id = room_id;
+        char str_room_id[16], str_white_id[16], str_black_id[16], str_pipe_fd[16];
+        snprintf(str_room_id, sizeof(str_room_id), "%d", room_id);
+        snprintf(str_white_id, sizeof(str_white_id), "%d", data->game_info.white_id);
+        snprintf(str_black_id, sizeof(str_black_id), "%d", data->game_info.black_id);
+        snprintf(str_pipe_fd, sizeof(str_pipe_fd), "%d", pipefd[1]);
 
-        struct sockaddr_in gameroom_addr = game_room.address;
+        char *args[] = {
+            "./worker_gameroom",
+            str_room_id,
+            str_white_id,
+            str_black_id,
+            str_pipe_fd,
+            NULL
+        };
 
-        write(pipefd[1], &gameroom_addr, sizeof(gameroom_addr));
+        execv(args[0], args);
 
-        close(pipefd[1]);
-
-        LOG("GameRoom [%d] initialisée. Lancement...", room_id);
-
-        // TODO boucle de jeu
-
-        gameroom_terminate(&game_room);
-        exit(0);
+        // Si execv échoue
+        LOG("ERREUR FATALE: execv a échoué. Le fichier ./worker_gameroom existe-t-il ?");
+        exit(EXIT_FAILURE);
     }
     else {
         close(pipefd[1]);

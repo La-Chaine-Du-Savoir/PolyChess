@@ -2,7 +2,7 @@
 # Compilateur et options
 # ===================================
 CC = gcc
-CFLAGS = -Iinclude -Wall -Wextra -std=c11
+CFLAGS = -Iinclude -Wall -Wextra -std=c11 -D_POSIX_C_SOURCE=200809L
 LDFLAGS = -lm -lpthread
 
 DEBUG ?= 1
@@ -32,6 +32,7 @@ MAIN_OBJ = $(BUILD_DIR)/main.o
 SERVER_OBJ = $(BUILD_DIR)/server.o
 CLIENT_OBJ = $(BUILD_DIR)/client.o
 WORKER_OBJ = $(BUILD_DIR)/worker.o
+WORKER_GAMEROOM_OBJ = $(BUILD_DIR)/worker_gameroom.o
 
 # ===================================
 # Exécutables
@@ -40,6 +41,7 @@ CHESS_EXE = $(BUILD_DIR)/chess
 SERVER_EXE = $(BUILD_DIR)/server
 CLIENT_EXE = $(BUILD_DIR)/client
 WORKER_EXE = $(BUILD_DIR)/worker
+WORKER_GAMEROOM_EXE = $(BUILD_DIR)/worker_gameroom
 
 # ===================================
 # Règles principales
@@ -66,6 +68,10 @@ $(CLIENT_EXE): $(CLIENT_OBJ) $(COMMON_OBJS)
 
 # Liaison de l'exécutable Worker
 $(WORKER_EXE): $(WORKER_OBJ) $(COMMON_OBJS)
+	$(CC) $^ -o $@ $(LDFLAGS)
+
+# Liaison de l'exécutable Worker (gameroom)
+$(WORKER_GAMEROOM_EXE): $(WORKER_GAMEROOM_EXE) $(COMMON_OBJS)
 	$(CC) $^ -o $@ $(LDFLAGS)
 
 # Compilation des fichiers objets depuis le dossier src/
