@@ -55,7 +55,6 @@ void gameroom_init(GameRoom *game_room, int white_player_id, int black_player_id
 
     // Initilisation des sockets
     gameroom_socket_init(game_room);
-
     gameroom_udp_socket_init(&game_room->chat_udp_socket, &game_room->chat_broadcast_addr, "Chat UDP socket creation failed");
     gameroom_udp_socket_init(&game_room->board_udp_socket, &game_room->board_broadcast_addr, "Board UDP socket creation failed");
 }
@@ -175,39 +174,29 @@ int gameroom_index_of_viewer(GameRoom* game_room, int viewer_id) {
     return found_index;
 }
 
-void gameroom_handle_udp_hello(GameRoom *game_room, int udp_socket, UdpChannel channel) {
-    if (game_room == NULL || udp_socket < 0) return;
+void gameroom_register_udp_client(GameRoom *game_room, int user_id, struct sockaddr_in *client_addr, UdpChannel channel) {
+    if (game_room == NULL || client_addr == NULL) return;
 
-    struct sockaddr_in client_addr;
-    socklen_t addr_len = sizeof(client_addr);
-    UdpHelloPacket hello_pkt;
+    int index = gameroom_index_of_viewer(game_room, user_id);
+    if (index == -1) {
+        LOG("Paquet UDP HELLO ignoré : joueur %d introuvable dans le salon", user_id);
+        return;
+    }
 
-    ssize_t bytes_received = CHECK(recvfrom(udp_socket, &hello_pkt, sizeof(hello_pkt), 0,
-                                      (struct sockaddr*)&client_addr, &addr_len), "UDP port recvfrom failed");
-
-    if (bytes_received == sizeof(UdpHelloPacket)) {
-        int index = CHECK(gameroom_index_of_viewer(game_room, hello_pkt.user_id),"Paquet HELLO ignoré : joueur introuvable (index -1)");
-
-        ViewerInfo viewer;
-        if (list_get(&game_room->viewers, &viewer, index)) {
-            if (channel == CHANNEL_CHAT) {
-                viewer.chat_udp_address = client_addr;
-                viewer.chat_ready = true;
-                LOG("Canal CHAT prêt pour le joueur %d", viewer.user_id);
-            }
-            else if (channel == CHANNEL_BOARD) {
-                viewer.board_udp_address = client_addr;
-                viewer.board_ready = true;
-                LOG("Canal PLATEAU prêt pour le joueur %d", viewer.user_id);
-            }
-
-            list_set(&game_room->viewers, &viewer, index);
+    ViewerInfo viewer;
+    if (list_get(&game_room->viewers, &viewer, index)) {
+        if (channel == CHANNEL_CHAT) {
+            viewer.chat_udp_address = *client_addr;
+            viewer.chat_ready = true;
+            LOG("Canal CHAT prêt pour le joueur %d", user_id);
         }
-        else {
-            LOG("Failed to find a viewer with index %d", index);
+        else if (channel == CHANNEL_BOARD) {
+            viewer.board_udp_address = *client_addr;
+            viewer.board_ready = true;
+            LOG("Canal PLATEAU prêt pour le joueur %d", user_id);
         }
-    } else if (bytes_received > 0) {
-        LOG("Paquet UDP ignoré (taille incorrecte)");
+
+        list_set(&game_room->viewers, &viewer, index);
     }
 }
 

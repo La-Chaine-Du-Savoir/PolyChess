@@ -123,13 +123,13 @@ int gameroom_accept_request(GameRoom *game_room, chessRequest *req, struct socka
 void gameroom_process_request(GameRoom *game_room, const chessRequest *req, chessResponse *res);
 
 /**
- * @brief Écoute sur un socket UDP, intercepte le paquet HELLO d'un client,
- * et met à jour ses coordonnées réseau publiques dans le salon.
- * * @param game_room Pointeur vers le salon de jeu.
- * @param udp_socket Le descripteur du socket à lire.
- * @param channel Le canal correspondant à ce socket (Chat ou Plateau).
+ * @brief Enregistre les coordonnées réseau UDP d'un client dans le salon de jeu.
+ * @param game_room Pointeur vers l'instance de salon de jeu.
+ * @param user_id Identifiant du joueur.
+ * @param client_addr Pointeur vers l'adresse source UDP du client.
+ * @param channel Le canal UDP à initialiser (CHANNEL_CHAT ou CHANNEL_BOARD).
  */
-void gameroom_handle_udp_hello(GameRoom *game_room, int udp_socket, UdpChannel channel);
+void gameroom_register_udp_client(GameRoom *game_room, int user_id, struct sockaddr_in *client_addr, UdpChannel channel);
 
 
 /**
