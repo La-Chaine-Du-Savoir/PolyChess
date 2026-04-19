@@ -8,6 +8,7 @@
 #include "chessRequest.h"
 #include "chessResponse.h"
 #include "list.h"
+#include "gameroomUdpPackets.h"
 
 /**
  * @brief Représente un salon de jeu (GameRoom) gérant une partie d'échecs, 
@@ -52,22 +53,6 @@ typedef struct {
     struct sockaddr_in board_udp_address; /**< IP et Port public pour envoyer le plateau */
     bool board_ready;                     /**< true si le serveur a reçu le packet d'initialisation sur le port plateau */
 } ViewerInfo;
-
-/**
- * @brief Identifie le canal UDP concerné.
- */
-typedef enum {
-    CHANNEL_CHAT,
-    CHANNEL_BOARD
-} UdpChannel;
-
-/**
- * @brief Structure du tout premier paquet envoyé par le client sur chaque port UDP
- * pour initialiser le routage NAT.
- */
-typedef struct {
-    int user_id;
-} UdpHelloPacket;
 
 /**
  * @brief Initialise un salon de jeu avec ses paramètres par défaut.
@@ -136,11 +121,13 @@ void gameroom_register_udp_client(GameRoom *game_room, int user_id, struct socka
 
 
 /**
- * @brief Diffuse un message de chat à tous les joueurs prêts dans le salon.
+ * @brief Diffuse un paquet UDP contenant un message de chat à tous les joueurs prêts.
  * @param game_room Pointeur vers le salon.
- * @param msg Le message sous forme de chaîne de caractères (null-terminated).
+ * @param packet_data Le paquet structuré sous forme d'octets bruts (buffer).
+ * @param packet_size La taille du paquet en octets.
+ * @param sender_id L'ID de l'expéditeur du message.
  */
-static void broadcast_message(GameRoom *game_room, char *msg);
+void gameroom_broadcast_chat_packet(GameRoom *game_room, const char *packet_data, size_t packet_size, int sender_id);
 
 
 /**

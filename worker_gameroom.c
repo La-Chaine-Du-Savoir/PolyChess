@@ -3,27 +3,28 @@
 #include <stdlib.h>
 #include <unistd.h>
 
-#include "include/gameRoom.h"
-
 
 // --- THREAD UDP CHAT ---
 void* udp_chat_thread_func(void* arg) {
     GameRoom* gr = (GameRoom*)arg;
 
-    // Un buffer assez grand pour recevoir n'importe quel type de paquet
-    char buffer[1024];
+    // Buffer assez grand pour contenir le plus gros paquet possible (UdpChatPacket)
+    char buffer[512];
 
-    while (gr->winner_id == -1) {
+    while (gr->is_running) {
         fd_set readfds;
         FD_ZERO(&readfds);
         FD_SET(gr->chat_udp_socket, &readfds);
 
+        // Timeout de 10 seconde. Cela permet au select() de rendre la main
+        // régulièrement pour revérifier le booléen gr->is_running.
         struct timeval tv;
-        tv.tv_sec = 1;
+        tv.tv_sec = 10;
         tv.tv_usec = 0;
 
         int activity = select(gr->chat_udp_socket + 1, &readfds, NULL, NULL, &tv);
 
+        // Si une donnée arrive sur le port UDP du Chat
         if (activity > 0 && FD_ISSET(gr->chat_udp_socket, &readfds)) {
             struct sockaddr_in client_addr;
             socklen_t addr_len = sizeof(client_addr);
@@ -31,32 +32,40 @@ void* udp_chat_thread_func(void* arg) {
             ssize_t bytes_received = recvfrom(gr->chat_udp_socket, buffer, sizeof(buffer), 0,
                                               (struct sockaddr*)&client_addr, &addr_len);
 
-            if (bytes_received >= sizeof(UdpPacketType)) {
+            // On s'assure d'avoir au moins reçu la taille de l'Enum
+            if (bytes_received >= (ssize_t)sizeof(UdpPacketType)) {
+
                 UdpPacketType* packet_type = (UdpPacketType*)buffer;
 
-                // 3. Routage selon le type
-                if (*packet_type == UDP_TYPE_HELLO && bytes_received == sizeof(UdpHelloPacket)) {
-                    UdpHelloPacket* hello = (UdpHelloPacket*)buffer;
+                switch (*packet_type) {
+                    case UDP_TYPE_HELLO:
+                        if (bytes_received == sizeof(UdpHelloPacket)) {
+                            UdpHelloPacket* hello = (UdpHelloPacket*)buffer;
+                            gameroom_register_udp_client(gr, hello->user_id, &client_addr, CHANNEL_CHAT);
+                        } else {
+                            LOG("Paquet HELLO ignoré (taille incorrecte)");
+                        }
+                        break;
 
-                    // TODO: Tu vas devoir modifier un peu ta fonction gameroom_handle_udp_hello
-                    // pour lui passer hello->user_id et client_addr au lieu qu'elle fasse
-                    // elle-même le recvfrom.
-                    gameroom_register_udp_client(gr, hello->user_id, &client_addr, CHANNEL_CHAT);
+                    case UDP_TYPE_CHAT_MSG:
+                        if (bytes_received == sizeof(UdpChatPacket)) {
+                            UdpChatPacket* chat = (UdpChatPacket*)buffer;
+                            gameroom_broadcast_chat_packet(gr, buffer, bytes_received, chat->sender_id);
+                        } else {
+                            LOG("Paquet CHAT ignoré (taille incorrecte)");
+                        }
+                        break;
 
-                }
-                else if (*packet_type == UDP_TYPE_CHAT_MSG && bytes_received == sizeof(UdpChatPacket)) {
-                    UdpChatPacket* chat_msg = (UdpChatPacket*)buffer;
-
-                    // TODO: Ton ancienne broadcast_message prenait un char*.
-                    // Maintenant, il vaut mieux lui passer le UdpChatPacket complet (buffer)
-                    // pour le renvoyer tel quel à tous les viewers (sauf à l'expéditeur si tu veux).
-                    broadcast_chat_packet(gr, buffer, bytes_received, chat_msg->sender_id);
+                    default:
+                        LOG("Paquet UDP inconnu reçu sur le port Chat");
+                        break;
                 }
             }
         }
     }
+
     LOG("Thread UDP Chat terminé.");
-    return NULL;
+    pthread_exit(NULL);
 }
 
 // --- THREAD UDP BOARD ---
@@ -66,7 +75,7 @@ void* udp_board_thread_func(void* arg) {
     const int TICK_RATE_USEC = 200000;
     char buffer[256];
 
-    while (gr->winner_id == -1) {
+    while (gr->is_running) {
         fd_set readfds;
         FD_ZERO(&readfds);
         FD_SET(gr->board_udp_socket, &readfds);

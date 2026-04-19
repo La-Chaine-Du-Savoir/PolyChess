@@ -209,18 +209,27 @@ void gameroom_register_udp_client(GameRoom *game_room, int user_id, struct socka
 }
 
 
-static void broadcast_message(GameRoom *game_room, char *msg)
+void gameroom_broadcast_chat_packet(GameRoom *game_room, const char *packet_data, size_t packet_size, int sender_id)
 {
-    if (game_room == NULL || msg == NULL) return;
+    if (game_room == NULL || packet_data == NULL) return;
 
-    size_t msg_len = strlen(msg);
+    pthread_mutex_lock(&game_room->mutex);
+
     List *l = &game_room->viewers;
     ViewerInfo viewer;
 
     for (size_t i = 0; i < l->length; i++) {
         if (list_get(l, &viewer, (int)i)) {
             if (viewer.chat_ready) {
-                ssize_t bytes_sent = sendto(game_room->chat_udp_socket, msg, msg_len, 0,
+
+                if (viewer.user_id == sender_id) {
+                    continue;
+                }
+
+                ssize_t bytes_sent = sendto(game_room->chat_udp_socket,
+                                            packet_data,
+                                            packet_size,
+                                            0,
                                             (struct sockaddr *)&viewer.chat_udp_address,
                                             sizeof(viewer.chat_udp_address));
 
@@ -230,6 +239,8 @@ static void broadcast_message(GameRoom *game_room, char *msg)
             }
         }
     }
+
+    pthread_mutex_unlock(&game_room->mutex);
 }
 
 
