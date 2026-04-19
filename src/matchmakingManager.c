@@ -141,8 +141,7 @@ static bool list_remove_player_by_id(List *l, int target_id, PlayerInfo *out_pla
 
 static void start_game(MatchmakingManager *mm, PlayerInfo user1, PlayerInfo user2){
     LOG("Lancement d'une partie entre %s et %s", user1.username, user2.username);
-    //TODO lancement partie sur un worker
-    //Si réussite
+
     Game new_game = {0};
     new_game.id = game_registry_get_next_id(mm->game_registry);
     new_game.white_id = user1.id;
@@ -154,9 +153,14 @@ static void start_game(MatchmakingManager *mm, PlayerInfo user1, PlayerInfo user
     strncpy(new_game.black_username, user2.username, max_len);
     new_game.black_username[max_len] = '\0';
 
-    //memcpy(&new_game.game_room_address, &worker_addr, sizeof(struct sockaddr_storage));
+    if (!worker_manager_start_game(mm->worker_manager, &new_game)) {
+        LOG("Impossible de lancer la partie %d: aucun worker disponible ou erreur réseau", new_game.id);
+        return;
+    }
 
-    game_registry_add_game(mm->game_registry, new_game);
+    if (!game_registry_add_game(mm->game_registry, new_game)) {
+        LOG("Impossible d'enregistrer la partie %d dans le registre", new_game.id);
+    }
 }
 
 bool matchmaking_manager_add_player(MatchmakingManager *mm, PlayerInfo player, int pool_id) {

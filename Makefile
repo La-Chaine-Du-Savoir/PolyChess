@@ -46,7 +46,7 @@ WORKER_GAMEROOM_EXE = $(BUILD_DIR)/worker_gameroom
 # ===================================
 # Règles principales
 # ===================================
-all: print_mode $(CHESS_EXE) $(SERVER_EXE) $(CLIENT_EXE) $(WORKER_EXE)
+all: print_mode $(CHESS_EXE) $(SERVER_EXE) $(CLIENT_EXE) $(WORKER_EXE) $(WORKER_GAMEROOM_EXE)
 
 print_mode:
 	@echo "-------------------------------------------"
@@ -71,7 +71,7 @@ $(WORKER_EXE): $(WORKER_OBJ) $(COMMON_OBJS)
 	$(CC) $^ -o $@ $(LDFLAGS)
 
 # Liaison de l'exécutable Worker (gameroom)
-$(WORKER_GAMEROOM_EXE): $(WORKER_GAMEROOM_EXE) $(COMMON_OBJS)
+$(WORKER_GAMEROOM_EXE): $(WORKER_GAMEROOM_OBJ) $(COMMON_OBJS)
 	$(CC) $^ -o $@ $(LDFLAGS)
 
 # Compilation des fichiers objets depuis le dossier src/
