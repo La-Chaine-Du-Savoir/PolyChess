@@ -138,6 +138,28 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
 
+    bool game_finished = false;
+
+    // Phase de Lobby (Bloque jusqu'à 2 joueurs ou Timeout)
+    if (gameroom_wait_for_players(&game_room)) {
+
+        LOG("GameRoom [%d] : Lancement des threads UDP...", room_id);
+
+        // Lancement des threads de diffusion
+        pthread_t chat_tid, board_tid;
+        if (pthread_create(&chat_tid, NULL, udp_chat_thread_func, &game_room) != 0) {
+            LOG("Erreur fatale: Impossible de lancer le thread Chat");
+        }
+        pthread_detach(chat_tid);
+
+        if (pthread_create(&board_tid, NULL, udp_board_thread_func, &game_room) != 0) {
+            LOG("Erreur fatale: Impossible de lancer le thread Board");
+        }
+        pthread_detach(board_tid);
+
+        game_finished = gameroom_run(&game_room);
+    }
+
 
     terminateGameRoomRequestContent final_report;
     final_report.game_id = room_id;
