@@ -244,7 +244,7 @@ void gameroom_broadcast_chat_packet(GameRoom *game_room, const char *packet_data
 }
 
 
-static void broadcast_board(GameRoom *game_room)
+void broadcast_board(GameRoom *game_room)
 {
     if (game_room == NULL || game_room->board == NULL) return;
 
