@@ -5,23 +5,6 @@
 
 #include "include/gameRoom.h"
 
-typedef enum {
-    UDP_TYPE_HELLO = 0,
-    UDP_TYPE_CHAT_MSG = 1
-} UdpPacketType;
-
-// Le paquet pour s'enregistrer
-typedef struct {
-    UdpPacketType type; // Sera toujours UDP_TYPE_HELLO
-    int user_id;
-} UdpHelloPacket;
-
-// Le paquet pour envoyer un message
-typedef struct {
-    UdpPacketType type; // Sera toujours UDP_TYPE_CHAT_MSG
-    int sender_id;
-    char text[256];
-} UdpChatPacket;
 
 // --- THREAD UDP CHAT ---
 void* udp_chat_thread_func(void* arg) {
@@ -81,6 +64,7 @@ void* udp_board_thread_func(void* arg) {
     GameRoom* gr = (GameRoom*)arg;
 
     const int TICK_RATE_USEC = 200000;
+    char buffer[256];
 
     while (gr->winner_id == -1) {
         fd_set readfds;
@@ -93,8 +77,23 @@ void* udp_board_thread_func(void* arg) {
 
         int activity = select(gr->board_udp_socket + 1, &readfds, NULL, NULL, &tv);
 
+        // Si on a reçu quelque chose sur le port UDP
         if (activity > 0 && FD_ISSET(gr->board_udp_socket, &readfds)) {
-            gameroom_handle_udp_hello(gr, gr->board_udp_socket, CHANNEL_BOARD);
+            struct sockaddr_in client_addr;
+            socklen_t addr_len = sizeof(client_addr);
+
+            // On effectue la lecture réseau ici
+            ssize_t bytes_received = recvfrom(gr->board_udp_socket, buffer, sizeof(buffer), 0,
+                                              (struct sockaddr*)&client_addr, &addr_len);
+
+            if (bytes_received == sizeof(UdpHelloPacket)) {
+                UdpHelloPacket* hello = (UdpHelloPacket*)buffer;
+
+                gameroom_register_udp_client(gr, hello->user_id, &client_addr, CHANNEL_BOARD);
+            }
+            else if (bytes_received > 0) {
+                LOG("Paquet UDP Plateau ignoré (taille incorrecte : %zd octets)", bytes_received);
+            }
         }
 
         broadcast_board(gr);
@@ -165,7 +164,7 @@ int main(int argc, char *argv[]) {
     final_report.game_id = room_id;
 
     // Boucle de jeu
-    if (gameroom_run(&game_room))
+    if (game_finished)
     {
         final_report.termination_type = GAME_FINISHED;
         final_report.winner_id = game_room.winner_id;
