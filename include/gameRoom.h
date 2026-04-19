@@ -34,6 +34,9 @@ typedef struct {
     struct sockaddr_in board_broadcast_addr; /**< Adresse réseau de la diffusion UDP */
 
     int player_connected_counter;            /**< compteur des joueurs connectés pour le timeout TCP */
+
+    pthread_mutex_t mutex;                   /**< Mutex protégeant l'accès concurrent au plateau et à la liste */
+
 } GameRoom;
 
 /**

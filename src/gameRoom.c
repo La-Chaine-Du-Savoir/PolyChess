@@ -53,6 +53,8 @@ void gameroom_init(GameRoom *game_room, int white_player_id, int black_player_id
     game_room->player_connected_counter = 0;
     list_init(&game_room->viewers, sizeof(ViewerInfo));
 
+    CHECK(pthread_mutex_init(&game_room->mutex, NULL), "Gameroom mutex init failed");
+
     // Initilisation des sockets
     gameroom_socket_init(game_room);
     gameroom_udp_socket_init(&game_room->chat_udp_socket, &game_room->chat_broadcast_addr, "Chat UDP socket creation failed");
@@ -60,6 +62,8 @@ void gameroom_init(GameRoom *game_room, int white_player_id, int black_player_id
 }
 
 void gameroom_terminate(GameRoom *game_room) {
+    CHECK(pthread_mutex_destroy(&game_room->mutex),"gameroom mutex destroy failed");
+    list_free(&game_room->viewers);
     if(game_room->socket > -1) CHECK(close(game_room->socket), "gameroom socket closing failed");
     if(game_room->chat_udp_socket > -1) CHECK(close(game_room->chat_udp_socket),"gameroom chat UDP socket closing failed");
     if(game_room->board_udp_socket > -1) CHECK(close(game_room->board_udp_socket),"gameroom board UDP socket closing failed");
@@ -69,8 +73,9 @@ bool gameroom_add_viewer(GameRoom* game_room, const int* viewer_id) {
     if (gameroom_index_of_viewer(game_room, *viewer_id) != -1) return true;
     ViewerInfo new_viewer = {0};
     new_viewer.user_id = *viewer_id;
+    pthread_mutex_lock(&game_room->mutex);
     bool result = list_append(&game_room->viewers, &new_viewer);
-
+    pthread_mutex_unlock(&game_room->mutex);
     if (!result) {
         LOG("Failed to add viewer: could not append to the list");
     }
@@ -104,7 +109,7 @@ bool gameroom_update_viewer(GameRoom* game_room, ViewerInfo* updated_viewer) {
 
 bool gameroom_remove_viewer(GameRoom* game_room, const int* viewer_id) {
     if (game_room == NULL || viewer_id == NULL) return false;
-
+    pthread_mutex_lock(&game_room->mutex);
     List *l = &game_room->viewers;
     size_t i = 0;
     bool found = false;
@@ -119,6 +124,7 @@ bool gameroom_remove_viewer(GameRoom* game_room, const int* viewer_id) {
         }
         i++;
     }
+    pthread_mutex_unlock(&game_room->mutex);
 
     if (!found) {
         LOG("Failed to remove viewer: viewer_id %d not found", *viewer_id);
@@ -177,6 +183,7 @@ int gameroom_index_of_viewer(GameRoom* game_room, int viewer_id) {
 void gameroom_register_udp_client(GameRoom *game_room, int user_id, struct sockaddr_in *client_addr, UdpChannel channel) {
     if (game_room == NULL || client_addr == NULL) return;
 
+    pthread_mutex_lock(&game_room->mutex);
     int index = gameroom_index_of_viewer(game_room, user_id);
     if (index == -1) {
         LOG("Paquet UDP HELLO ignoré : joueur %d introuvable dans le salon", user_id);
@@ -198,6 +205,7 @@ void gameroom_register_udp_client(GameRoom *game_room, int user_id, struct socka
 
         list_set(&game_room->viewers, &viewer, index);
     }
+    pthread_mutex_unlock(&game_room->mutex);
 }
 
 
@@ -229,8 +237,9 @@ static void broadcast_board(GameRoom *game_room)
 {
     if (game_room == NULL || game_room->board == NULL) return;
 
-    size_t data_size = sizeof(ChessBoard);
+    pthread_mutex_lock(&game_room->mutex);
 
+    size_t data_size = sizeof(ChessBoard);
     List *l = &game_room->viewers;
     ViewerInfo viewer;
 
@@ -250,6 +259,8 @@ static void broadcast_board(GameRoom *game_room)
             }
         }
     }
+
+    pthread_mutex_unlock(&game_room->mutex);
 }
 
 static void handle_join_game_room(GameRoom *game_room, const joinGameRoomRequestContent *data, chessResponse *res)
@@ -326,6 +337,7 @@ static void handle_move_piece(GameRoom *game_room, const movePieceRequestContent
     res->content.move_piece_content.move_response = BAD_MOVE;
     if (board_piece_has_moves(game_room->board,data->move.from)) {
         if (board_is_valid_move(game_room->board, &data->move)) {
+            pthread_mutex_lock(&game_room->mutex);
             switch (board_apply_move(game_room->board, &data->move)) {
                 case 1:
                     res->content.move_piece_content.success = true;
@@ -342,6 +354,7 @@ static void handle_move_piece(GameRoom *game_room, const movePieceRequestContent
                     break;
             }
         }
+        pthread_mutex_unlock(&game_room->mutex);
     }
     else {
         res->content.move_piece_content.move_response = NO_MOVE;
@@ -421,14 +434,14 @@ bool gameroom_wait_for_players(GameRoom *game_room) {
 
             if (client_socket >= 0) {
                 chessResponse res;
-                gameroom_process_request(game_room, &req, &res); // Traite le REQ_JOIN_GAME_ROOM
+                gameroom_process_request(game_room, &req, &res);
                 send(client_socket, &res, sizeof(chessResponse), MSG_NOSIGNAL);
                 close(client_socket);
             }
         }
     }
 
-    
+
     if (wait_aborted) {
         return false;
     }
