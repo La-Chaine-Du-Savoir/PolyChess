@@ -17,20 +17,23 @@ typedef struct {
     int game_room_id;                        /**< Id du salon de jeu */
     int white_player_id;                     /**< Id du joueur blanc */
     int black_player_id;                     /**< Id du joueur noir */
-    int winner_id;                           /**< Id du gagnant de la partie */
+    int winner_id;                           /**< Id du gagnant de la partie (-1 si en cours) */
+
+    bool is_running;                         /**< Vaut true tant que la salle doit tourner. Synchronise l'arrêt des threads. */
+
     List viewers;                            /**< liste contenant tous les ids des joueurs présents dans le salon (joueurs + spectateurs) */
     ChessBoard *board;                       /**< Pointeur vers l'état actuel de l'échiquier */
 
-    int socket;                              /**< Descripteur de socket du salon */
-    struct sockaddr_in address;              /**< Adresse réseau du salon */
+    int socket;                              /**< Descripteur de socket TCP du salon */
+    struct sockaddr_in address;              /**< Adresse réseau TCP du salon */
 
-    int chat_udp_socket;                     /**< Descripteur de socket du chat */
-    struct sockaddr_in chat_broadcast_addr;  /**< Adresse réseau du chat */
+    int chat_udp_socket;                     /**< Descripteur de socket du chat UDP */
+    struct sockaddr_in chat_broadcast_addr;  /**< Adresse réseau du chat UDP */
 
-    int board_udp_socket;                    /**< Descripteur de socket de diffusion du match en temp réel */
-    struct sockaddr_in board_broadcast_addr;/**< Adresse réseau de la diffusion */
+    int board_udp_socket;                    /**< Descripteur de socket de diffusion UDP du match en temps réel */
+    struct sockaddr_in board_broadcast_addr; /**< Adresse réseau de la diffusion UDP */
 
-    int player_connected_counter;    /**< compteur des joueurs connectés pour le timeout */
+    int player_connected_counter;            /**< compteur des joueurs connectés pour le timeout TCP */
 } GameRoom;
 
 /**
@@ -153,10 +156,16 @@ static void broadcast_board(GameRoom *game_room);
 int gameroom_index_of_viewer(GameRoom* game_room, int viewer_id);
 
 /**
- * @brief Lance la boucle principale de la salle de jeu (TCP).
- * Bloque jusqu'à la fin de la partie ou l'expiration du délai de connexion.
+ * @brief Attend que les deux joueurs se connectent au salon.
  * @param game_room Pointeur vers le salon.
- * @return True si la partie est arrivée à complétion, False sinon
+ * @return true si les deux joueurs sont connectés à temps, false en cas de timeout ou d'erreur.
+ */
+bool gameroom_wait_for_players(GameRoom *game_room);
+
+/**
+ * @brief Boucle principale de la partie une fois les joueurs présents.
+ * @param game_room Pointeur vers le salon.
+ * @return true si la partie s'est terminée avec un gagnant/égalité, false en cas d'erreur.
  */
 bool gameroom_run(GameRoom *game_room);
 

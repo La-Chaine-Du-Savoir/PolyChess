@@ -48,6 +48,12 @@ void gameroom_init(GameRoom *game_room, int white_player_id, int black_player_id
     game_room->white_player_id = white_player_id;
     game_room->black_player_id = black_player_id;
     game_room->winner_id = -1;
+
+    game_room->is_running = false;
+    game_room->player_connected_counter = 0;
+    list_init(&game_room->viewers, sizeof(ViewerInfo));
+
+    // Initilisation des sockets
     gameroom_socket_init(game_room);
 
     gameroom_udp_socket_init(&game_room->chat_udp_socket, &game_room->chat_broadcast_addr, "Chat UDP socket creation failed");
@@ -388,41 +394,36 @@ void gameroom_process_request(GameRoom *game_room, const chessRequest *req, ches
     }
 }
 
-bool gameroom_run(GameRoom *game_room) {
-    if (game_room == NULL) return false;
-
-    LOG("GameRoom [%d] : Début de la boucle de jeu TCP.", game_room->game_room_id);
-    bool game_room_terminated = false;
+bool gameroom_wait_for_players(GameRoom *game_room) {
+    LOG("GameRoom [%d] : En attente des joueurs...", game_room->game_room_id);
     time_t start_time = time(NULL);
 
+    bool wait_aborted = false;
 
-    fd_set readfds;
-    struct timeval tv;
-    tv.tv_sec = SELECT_WAITING_TIME;
-    tv.tv_usec = 0;
-
-    // La boucle tourne tant qu'il n'y a pas de gagnant déclaré (ou d'égalité) et d'erreurs
-    while (game_room->winner_id == -1 && !game_room_terminated) {
-
+    // La boucle s'arrête si on a nos 2 joueurs OU si on doit annuler l'attente
+    while (game_room->player_connected_counter < 2 && !wait_aborted) {
+        fd_set readfds;
         FD_ZERO(&readfds);
         FD_SET(game_room->socket, &readfds);
+
+        struct timeval tv;
+        tv.tv_sec = SELECT_WAITING_TIME;
+        tv.tv_usec = 0;
 
         int activity = select(game_room->socket + 1, &readfds, NULL, NULL, &tv);
 
         if (activity < 0) {
-            LOG("GameRoom [%d] : Erreur sur le select().", game_room->game_room_id);
-            game_room_terminated = true;
+            LOG("GameRoom [%d] : Erreur select() pendant l'attente.", game_room->game_room_id);
+            wait_aborted = true;
         }
         else if (activity == 0) {
-            // Le select a expiré (Timeout régulier de SELECT_WAITING_TIME)
-            if (game_room->player_connected_counter < 2) {
-                if (difftime(time(NULL), start_time) > GAMEROOM_CONNECTION_TIMEOUT) {
-                    LOG("GameRoom [%d] : Timeout, les joueurs ne se sont pas connectés à temps.", game_room->game_room_id);
-                    game_room_terminated = true;
-                }
+            // Vérification du Timeout
+            if (difftime(time(NULL), start_time) > GAMEROOM_CONNECTION_TIMEOUT) {
+                LOG("GameRoom [%d] : Timeout, les joueurs ne se sont pas connectés à temps.", game_room->game_room_id);
+                wait_aborted = true;
             }
         }
-        else if (FD_ISSET(game_room->socket, &readfds)){
+        else if (FD_ISSET(game_room->socket, &readfds)) {
             chessRequest req;
             struct sockaddr_storage client_addr;
             socklen_t addr_len = sizeof(client_addr);
@@ -431,14 +432,50 @@ bool gameroom_run(GameRoom *game_room) {
 
             if (client_socket >= 0) {
                 chessResponse res;
-                gameroom_process_request(game_room, &req, &res);
+                gameroom_process_request(game_room, &req, &res); // Traite le REQ_JOIN_GAME_ROOM
                 send(client_socket, &res, sizeof(chessResponse), MSG_NOSIGNAL);
                 close(client_socket);
             }
         }
     }
 
+    
+    if (wait_aborted) {
+        return false;
+    }
+
+    game_room->is_running = true;
+    return true;
+}
+
+bool gameroom_run(GameRoom *game_room) {
+    if (game_room == NULL) return false;
+
+    LOG("GameRoom [%d] : Les deux joueurs sont là. La partie commence !", game_room->game_room_id);
+
+    while (game_room->is_running && game_room->winner_id == -1) {
+        chessRequest req;
+        struct sockaddr_storage client_addr;
+        socklen_t addr_len = sizeof(client_addr);
+
+        int client_socket = gameroom_accept_request(game_room, &req, (struct sockaddr *)&client_addr, &addr_len);
+
+        if (client_socket >= 0) {
+            chessResponse res;
+            gameroom_process_request(game_room, &req, &res);
+            send(client_socket, &res, sizeof(chessResponse), MSG_NOSIGNAL);
+            close(client_socket);
+        } else {
+            LOG("GameRoom [%d] : Erreur critique sur accept().", game_room->game_room_id);
+            game_room->is_running = false;
+        }
+    }
+
     LOG("GameRoom [%d] : Fin de la boucle de jeu TCP.", game_room->game_room_id);
 
-    return !game_room_terminated;
+    // Arrêt propre pour les threads UDP
+    game_room->is_running = false;
+
+    // Retourne true si la partie a désigné un vainqueur/égalité, false si ça a crashé
+    return game_room->winner_id != -1;
 }
