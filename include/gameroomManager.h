@@ -5,7 +5,7 @@
 #include <stdbool.h>
 #include <netinet/in.h>
 
-#include "gameRoom.h"
+#include "chessGameroom.h"
 
 
 /**

@@ -1,6 +1,6 @@
 #include "chessWorker.h"
 #include "utils.h"
-#include "gameRoom.h"
+#include "chessGameroom.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -87,6 +87,7 @@ static void* gameroom_reaper_thread(void* arg) {
             }
         }
     }
+    pthread_exit(NULL);
 }
 
 /**
@@ -269,7 +270,7 @@ static void handle_create_gameroom(chessWorker *cw, const createGameRoomRequestC
         snprintf(str_ipc_pipe, sizeof(str_ipc_pipe), "%d", cw->ipc_pipe[1]);
 
         char *args[] = {
-            "./worker_gameroom",
+            "./gameroom",
             str_room_id,
             str_white_id,
             str_black_id,

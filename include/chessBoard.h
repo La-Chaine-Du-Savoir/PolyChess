@@ -19,7 +19,7 @@ typedef struct {
 
 
 // Retourne true si les deux mouvements sont égaux
-bool move_equals(Move *m1, Move *m2);
+bool move_equals(const Move *m1, const Move *m2);
 
 
 typedef struct {
@@ -77,7 +77,7 @@ int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[MAX_MOVES
 bool board_piece_has_moves(const ChessBoard* b, Vector2 pos);
 
 // Retourne true si le mouvement donné en paramètre est valide
-bool board_is_valid_move(const ChessBoard* b, Move *m);
+bool board_is_valid_move(const ChessBoard* b, const Move *m);
 
 typedef enum {
     GAME_ONGOING = 0,

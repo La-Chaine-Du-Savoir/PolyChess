@@ -461,7 +461,7 @@ bool board_piece_has_moves(const ChessBoard* b, Vector2 pos){
 }
 
 
-bool board_is_valid_move(const ChessBoard* b, Move *m){
+bool board_is_valid_move(const ChessBoard* b,const Move *m){
     Move buffer[MAX_MOVES_PER_PIECE];
     int count = board_generate_moves(b, m->from, buffer);
 
@@ -554,7 +554,7 @@ void board_print(const ChessBoard* b){
     printf("\n");
 }
 
-bool move_equals(Move *m1, Move *m2) {
+bool move_equals(const Move *m1, const Move *m2) {
     if (m1 == NULL || m2 == NULL) return m1 == m2;
 
     return m1->from.x == m2->from.x &&
