@@ -295,10 +295,12 @@ int main(int argc, char *argv[]) {
             int choix_menu;
             printf("\n=== MENU PRINCIPAL ===\n");
             printf("1) Partie Rapide\n");
-            printf("2) Rejoindre un salon\n");
-            printf("3) Consulter l'historique\n");
-            printf("4) Se déconnecter\n");
-            printf("Choix (1-4) : ");
+            printf("2) Rejoindre un tournoi\n");
+            printf("3) Rejoindre un salon (Specifique)\n");
+            printf("4) Consulter l'historique\n");
+            printf("5) Voir mon profil (Statistiques)\n");
+            printf("6) Se déconnecter\n");
+            printf("Choix (1-6) : ");
 
             if (scanf("%d", &choix_menu) != 1) {
                 while(getchar() != '\n'); // Vide le buffer
@@ -473,7 +475,7 @@ int main(int argc, char *argv[]) {
                     printf("\n[ ] Rejoindre un salon... (En cours de développement)\n");
                     // TODO: Demander ID du salon, envoyer REQ_JOIN_GAME_ROOM, recevoir ports UDP, puis lancer boucle de jeu
                     break;
-                case 3:
+                case 4:
                     printf("\n[ ] Récupération de ton historique de parties...\n");
                     
                     chessRequest history_req;
@@ -575,7 +577,32 @@ int main(int argc, char *argv[]) {
                         printf("[-] Erreur de communication avec le serveur.\n");
                     }
                     break;
-                case 4:
+                case 5:
+                    printf("\n[ ] Récupération de tes statistiques...\n");
+                    
+                    chessRequest info_req;
+                    info_req.type = REQ_GET_USER_INFO;
+                    info_req.content.get_user_info_content.user_id = client.current_user_id;
+
+                    chessResponse info_res;
+                    if (send_request_and_get_response(&client, &info_req, &info_res)) {
+                        if (info_res.type == RES_GET_USER_INFO && info_res.content.get_user_info_content.success) {
+                            
+                            printf("\n=== PROFIL DE %s ===\n", info_res.content.get_user_info_content.username);
+                            printf("  Victoires : %d\n", info_res.content.get_user_info_content.wins);
+                            printf("  Défaites  : %d\n", info_res.content.get_user_info_content.losses);
+                            printf("  Nuls      : %d\n", info_res.content.get_user_info_content.draws);
+                            printf("  Ratio (V/Total) : %.2f %%\n", info_res.content.get_user_info_content.ratio * 100.0f);
+                            printf("=======================\n");
+
+                        } else {
+                            printf("[-] Le serveur n'a pas trouvé tes statistiques.\n");
+                        }
+                    } else {
+                        printf("[-] Erreur de communication avec le serveur.\n");
+                    }
+                    break;
+                case 6:
                     printf("\nDéconnexion en cours...\n");
                     // TODO: Prévenir le serv de la décoo
                     printf("À bientôt !\n");
