@@ -472,8 +472,178 @@ int main(int argc, char *argv[]) {
                     }
                     break;
                 case 2:
-                    printf("\n[ ] Rejoindre un salon... (En cours de développement)\n");
-                    // TODO: Demander ID du salon, envoyer REQ_JOIN_GAME_ROOM, recevoir ports UDP, puis lancer boucle de jeu
+                    printf("\n=== REJOINDRE UN TOURNOI ===\n");
+                    int id_tournoi;
+                    printf("Entrez l'ID du tournoi : ");
+                    if (scanf("%d", &id_tournoi) != 1) {
+                        while(getchar() != '\n'); 
+                        printf("ID invalide.\n");
+                        break;
+                    }
+                    while(getchar() != '\n'); // clean
+
+                    printf("[ ] Inscription au tournoi %d...\n", id_tournoi);
+                    
+                    // On utilise POOL_TOURNAMENT (à adapter selon votre poolType.h) et l'ID saisi
+                    if (chess_client_join_matchmaking(&client, POOL_TOURNAMENT, id_tournoi)) {
+                        printf("[+] Inscrit au tournoi ! En attente d'un adversaire...\n");
+
+                        bool salon_trouve = false;
+                        struct sockaddr_storage adresse_salon;
+                        
+                        
+                        while (!salon_trouve) {
+                            sleep(2); 
+                            printf("."); 
+                            fflush(stdout);
+                            
+                            if (chess_client_get_assigned_game(&client, &adresse_salon)) {
+                                printf("\n\n[+] ADVERSAIRE TROUVÉ !\n");
+                                salon_trouve = true;
+                                
+                                // Extraction de l'IP et du Port
+                                char salon_ip[INET_ADDRSTRLEN] = "";
+                                int salon_port = 0;
+
+                                if (adresse_salon.ss_family == AF_INET) {
+                                    struct sockaddr_in *s = (struct sockaddr_in *)&adresse_salon;
+                                    inet_ntop(AF_INET, &s->sin_addr, salon_ip, sizeof(salon_ip));
+                                    salon_port = ntohs(s->sin_port);
+                                }
+
+                                printf("[ ] Redirection vers le salon de jeu sur %s:%d...\n", salon_ip, salon_port);
+                                
+                                // Connexion au salon
+                                chessClient salon_client;
+                                chess_client_init(&salon_client, salon_ip, salon_port);
+                                // On transfère l'identité
+                                salon_client.current_user_id = client.current_user_id;
+                                strcpy(salon_client.current_username, client.current_username);
+
+                                // Envoie de REQ_JOIN_GAME_ROOM
+                                chessRequest join_req;
+                                join_req.type = REQ_JOIN_GAME_ROOM;
+                                join_req.content.join_game_content.user_id = client.current_user_id;
+                                
+                                chessResponse join_res;
+                                if (send_request_and_get_response(&salon_client, &join_req, &join_res)) {
+                                    if (join_res.type == RES_JOIN_GAME_ROOM && join_res.content.join_game_content.success) {
+                                        int port_tchat = join_res.content.join_game_content.chat_udp_port;
+                                        int port_plateau = join_res.content.join_game_content.board_udp_port;
+                                        printf("[+] Connecté au salon !\n");
+                                        printf("\n=======================================================\n");
+                                        printf("POUR REJOINDRE LE TCHAT :\n");
+                                        printf("   Ouvre un autre terminal et copie-colle cette commande :\n");
+                                        printf("   ./build/client --chat %s %d %d\n", salon_ip, port_tchat, client.current_user_id);
+                                        printf("=======================================================\n\n");
+                                        
+                                        // Initialisation UDP
+                                        int udp_sock = socket(AF_INET, SOCK_DGRAM, 0);
+                                        struct sockaddr_in server_board_addr;
+                                        memset(&server_board_addr, 0, sizeof(server_board_addr));
+                                        server_board_addr.sin_family = AF_INET;
+                                        server_board_addr.sin_port = htons(join_res.content.join_game_content.board_udp_port);
+                                        inet_pton(AF_INET, salon_ip, &server_board_addr.sin_addr);
+
+                                        // Envoi du paquet HELLO pour ouvrir le canal NAT côté serveur
+                                        UdpHelloPacket hello_pkt = { .user_id = client.current_user_id };
+                                        sendto(udp_sock, &hello_pkt, sizeof(hello_pkt), 0, 
+                                               (struct sockaddr*)&server_board_addr, sizeof(server_board_addr));
+                                        printf("[ ] Paquet HELLO envoyé sur le canal UDP du plateau.\n");
+
+                                        // Initialisation du jeu et des threads
+                                        ChessBoard plateau_local; 
+                                        board_setup_classic(&plateau_local);
+                                        bool partie_en_cours = true;
+                                        char coup_texte[10];
+                                        
+                                        pthread_mutex_t mutex_affichage;
+                                        pthread_mutex_init(&mutex_affichage, NULL);
+
+                                        // Lancement du thread qui écoute l'UDP
+                                        ThreadArgsUDP thread_args = { udp_sock, &plateau_local, &mutex_affichage, &partie_en_cours };
+                                        pthread_t udp_thread;
+                                        pthread_create(&udp_thread, NULL, ecouter_plateau_udp, &thread_args);
+
+                                        // Premier affichage du plateau
+                                        pthread_mutex_lock(&mutex_affichage);
+                                        printf("\n=== LA PARTIE COMMENCE ===\n");
+                                        board_print(&plateau_local);
+                                        pthread_mutex_unlock(&mutex_affichage);
+
+                                        // Boucle principale de jeu
+                                        while (partie_en_cours) {
+                                            pthread_mutex_lock(&mutex_affichage);
+                                            printf("\nÀ toi de jouer ! Coup (ex: e2e4) : ");
+                                            fflush(stdout);
+                                            pthread_mutex_unlock(&mutex_affichage);
+
+                                            fgets(coup_texte, sizeof(coup_texte), stdin);
+                                            enlever_saut_ligne(coup_texte);
+
+                                            if (strcmp(coup_texte, "quit") == 0 || strcmp(coup_texte, "quitter") == 0) {
+                                                printf("Tu as quitté la partie.\n");
+                                                partie_en_cours = false;
+                                                // TODO: Envoyer REQ_ABANDON_GAME au serveur
+                                                break;
+                                            }
+
+                                            if (est_format_coup_valide(coup_texte)) {
+                                                Move move_a_envoyer;
+                                                
+                                                // On verrouille pendant qu'on lit l'état du plateau pour construire le coup
+                                                pthread_mutex_lock(&mutex_affichage);
+                                                bool coup_construit = construire_move_depuis_texte(&plateau_local, coup_texte, &move_a_envoyer);
+                                                pthread_mutex_unlock(&mutex_affichage);
+
+                                                if (coup_construit) {
+                                                    chessRequest move_req;
+                                                    move_req.type = REQ_MOVE_PIECE;
+                                                    move_req.content.move_piece_content.user_id = client.current_user_id;
+                                                    move_req.content.move_piece_content.move = move_a_envoyer;
+                                                    
+                                                    chessResponse move_res;
+                                                    if (send_request_and_get_response(&salon_client, &move_req, &move_res)) {
+                                                        if (move_res.content.move_piece_content.success) {
+                                                            // Le serveur a validé 
+                                                            // Pas besoin de l'afficher ici : le serveur va le "broadcast" via UDP
+                                                            // et le thread va le capter et l'afficher dans une fraction de seconde
+                                                            printf("[+] Coup validé par le serveur ! Attente de la synchronisation...\n");
+                                                        } else {
+                                                            printf("[-] Coup refusé (Raison: %d)\n", move_res.content.move_piece_content.move_response);
+                                                        }
+                                                    } else {
+                                                        printf("[-] Erreur de communication avec le salon.\n");
+                                                    }
+                                                }
+                                            } else {
+                                                printf("/!\\ Format invalide. (ex: 'e2e4').\n");
+                                            }
+                                        }
+
+                                        // Nettoyage de fin de la partie
+                                        partie_en_cours = false;
+                                        pthread_cancel(udp_thread); // On force l'arrêt du thread bloqué sur recvfrom
+                                        pthread_join(udp_thread, NULL);
+                                        pthread_mutex_destroy(&mutex_affichage);
+                                        close(udp_sock);
+                                        
+                                    } else {
+                                        printf("[-] Le Worker a refusé l'accès au salon.\n");
+                                    }
+                                } else {
+                                    printf("[-] Impossible de contacter le Worker.\n");
+                                }
+                            }
+                        }
+                        
+                    } else {
+                        printf("[-] Impossible de rejoindre ce tournoi.\n");
+                    }
+                    break;
+                case 3:
+                    printf("\n[ ] Rejoindre un salon spécifique... (En cours de développement)\n");
+                    // TODO: Demander ID du salon, envoyer REQ_JOIN_GAME_ROOM au bon worker
                     break;
                 case 4:
                     printf("\n[ ] Récupération de ton historique de parties...\n");
@@ -578,7 +748,7 @@ int main(int argc, char *argv[]) {
                     }
                     break;
                 case 5:
-                    printf("\n[ ] Récupération de tes statistiques...\n");
+                    printf("\n[ ] Récupération des statistiques...\n");
                     
                     chessRequest info_req;
                     info_req.type = REQ_GET_USER_INFO;
@@ -609,7 +779,7 @@ int main(int argc, char *argv[]) {
                     online = false; // Fait sortir de la boucle et terminer le programme
                     break;
                 default:
-                    printf("\n/!\\ Choix invalide. Veuillez sélectionner une option entre 1 et 4.\n");
+                    printf("\n/!\\ Choix invalide. Veuillez sélectionner une option entre 1 et 6.\n");
                     break;
             }
         }

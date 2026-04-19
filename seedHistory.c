@@ -73,6 +73,32 @@ int main() {
     storage_manager_add_history(&sm, &h2);
     printf("- Partie 2 ajoutée : Magnus_Carlsen vs Toi (Ouverture Ruy Lopez, 12 coups)\n");
 
+    // Les stats
+    User player;
+    int player_id = 6; 
+    
+    printf("Recherche du joueur ID %d...\n", player_id);
+    
+    if (storage_manager_get_user_by_id(&sm, player_id, &player)) {
+        // On modifie les stats 
+        player.wins = 452;
+        player.losses = 12;
+        player.draws = 34;
+        
+        // Calcul du ratio
+        int total = player.wins + player.losses + player.draws;
+        player.ratio = (float)player.wins / total;
+        
+        // On sauvegarde dans le fichier
+        if (storage_manager_update_user(&sm, &player)) {
+            printf("[+] Succès ! Le joueur '%s' a maintenant %d victoires.\n", player.username, player.wins);
+        } else {
+            printf("[-] Erreur lors de la sauvegarde.\n");
+        }
+    } else {
+        printf("[-] Joueur introuvable. Vérifie que l'ID est correct.\n");
+    }
+
     // Nettoyage
     storage_manager_free(&sm);
     printf("Terminé ! Le fichier histories.data est rempli de vrais matchs.\n");
