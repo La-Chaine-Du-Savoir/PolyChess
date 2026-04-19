@@ -100,7 +100,7 @@ void* udp_board_thread_func(void* arg) {
     }
 
     LOG("Thread UDP Board terminé.");
-    return NULL;
+    pthread_exit(NULL);
 }
 
 int main(int argc, char *argv[]) {
@@ -149,14 +149,17 @@ int main(int argc, char *argv[]) {
         if (pthread_create(&chat_tid, NULL, udp_chat_thread_func, &game_room) != 0) {
             LOG("Erreur fatale: Impossible de lancer le thread Chat");
         }
-        pthread_detach(chat_tid);
 
         if (pthread_create(&board_tid, NULL, udp_board_thread_func, &game_room) != 0) {
             LOG("Erreur fatale: Impossible de lancer le thread Board");
         }
-        pthread_detach(board_tid);
 
         game_finished = gameroom_run(&game_room);
+
+        LOG("Attente de la fermeture des canaux UDP...");
+        pthread_join(chat_tid, NULL);
+        pthread_join(board_tid, NULL);
+        LOG("Canaux UDP fermés.");
     }
 
 
