@@ -14,6 +14,7 @@ typedef enum {
     REQ_DECLARE_END_GAME,
     REQ_GET_CHESS_HISTORY,
     REQ_GET_CURRENT_GAMES,
+    REQ_GET_USER_INFO,
 
     // Gameroom
     REQ_MOVEMENT,
@@ -72,6 +73,10 @@ typedef struct {
 typedef struct {
 } getCurrentGamesRequestContent;
 
+typedef struct {
+    int user_id;
+} getUserInfoRequestContent;
+
 
 
 // ------------------------------------------------------
@@ -120,6 +125,7 @@ typedef union {
     abandonGameRequestContent abandon_game_content;
     leaveGameRoomRequestContent leave_game_content;
     movePieceRequestContent move_piece_content;
+    getUserInfoRequestContent get_user_info_content;
 }chessRequestContent;
 
 typedef struct {

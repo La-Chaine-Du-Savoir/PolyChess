@@ -223,6 +223,24 @@ static void handle_get_current_games(chessServer *cs, chessResponse *res){
     res->content.get_current_games_content.count = count >= 0 ? count : 0;
 }
 
+static void handle_get_user_info(chessServer *cs, const getUserInfoRequestContent *data, chessResponse *res){
+    res->type = RES_GET_USER_INFO;
+    User user;
+    bool success = storage_manager_get_user_by_id(&cs->storage_manager, data->user_id, &user);
+    
+    res->content.get_user_info_content.success = success;
+    if(success){
+        res->content.get_user_info_content.id = user.id;
+        size_t max_len = sizeof(res->content.get_user_info_content.username) - 1;
+        strncpy(res->content.get_user_info_content.username, user.username, max_len);
+        res->content.get_user_info_content.username[max_len] = '\0';
+        res->content.get_user_info_content.wins = user.wins;
+        res->content.get_user_info_content.losses = user.losses;
+        res->content.get_user_info_content.draws = user.draws;
+        res->content.get_user_info_content.ratio = user.ratio;
+    }
+}
+
 static void handle_bad_request(chessResponse *res) {
     res->type = RES_BAD_REQUEST; 
 }
@@ -260,6 +278,9 @@ void chess_server_process_request(chessServer *cs, struct sockaddr_storage *clie
         break;
     case REQ_GET_CURRENT_GAMES:
         handle_get_current_games(cs, res);
+        break;
+    case REQ_GET_USER_INFO:
+        handle_get_user_info(cs, &req->content.get_user_info_content, res);
         break;
     case REQ_BAD_REQUEST:
         handle_bad_request(res);
