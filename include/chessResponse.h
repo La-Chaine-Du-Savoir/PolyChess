@@ -15,6 +15,7 @@ typedef enum {
     RES_DECLARE_END_GAME,
     RES_GET_CHESS_HISTORY,
     RES_GET_CURRENT_GAMES,
+    RES_GET_USER_INFO,
 
     // Gameroom
     RES_JOIN_GAME_ROOM,
@@ -69,6 +70,16 @@ typedef struct {
     size_t count;
 } getCurrentGamesResponseContent;
 
+typedef struct {
+    bool success;
+    int id;
+    char username[30];
+    int wins;
+    int losses;
+    int draws;
+    float ratio;
+} getUserInfoResponseContent;
+
 // ------------------------------------------------------
 // -------------------- Gameroom ------------------------
 // ------------------------------------------------------
@@ -111,6 +122,7 @@ typedef union {
     movePieceResponseContent move_piece_content;
     abandonGameResponseContent abandon_game_content;
     declareEndGameResponseContent declare_end_game_content;
+    getUserInfoResponseContent get_user_info_content;
 }chessResponseContent;
 
 typedef struct {
