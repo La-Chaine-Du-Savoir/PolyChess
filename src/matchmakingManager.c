@@ -264,3 +264,34 @@ bool matchmaking_manager_add_winner(MatchmakingManager *mm, int user_id, int poo
 
     return true;
 }
+
+bool matchmaking_manager_remove_player(MatchmakingManager *mm, int user_id){
+    if (!mm) return false;
+
+    pthread_mutex_lock(&mm->mutex_pools);
+
+    for (size_t i = 0; i < mm->pools.length; i++) {
+        Pool *p = (Pool *)list_get_pointer(&mm->pools, i);
+        if (!p) continue;
+
+        pthread_mutex_lock(&p->mutex);
+
+        PlayerInfo removed;
+        bool was_removed = list_remove_player_by_id(&p->active_players, user_id, &removed);
+
+        if (!was_removed) {
+            /* try removing from next_round_players as well */
+            was_removed = list_remove_player_by_id(&p->next_round_players, user_id, &removed);
+        }
+
+        pthread_mutex_unlock(&p->mutex);
+
+        if (was_removed) {
+            pthread_mutex_unlock(&mm->mutex_pools);
+            return true;
+        }
+    }
+
+    pthread_mutex_unlock(&mm->mutex_pools);
+    return false;
+}
