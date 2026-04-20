@@ -314,12 +314,13 @@ static void handle_join_game_room(GameRoom *game_room, const joinGameRoomRequest
 {
     // Ajout à la liste de diffusion lors de la connexion initial au salon de jeu
     res->content.join_game_content.success = gameroom_add_viewer(game_room, &data->user_id);
-
+    res->content.join_game_content.player_color = COLOR_NONE;
     if (res->content.join_game_content.success)
     {
         if (data->user_id == game_room->white_player_id || data->user_id == game_room->black_player_id)
         {
             game_room->player_connected_counter ++;
+            res->content.join_game_content.player_color = data->user_id == game_room->white_player_id ? COLOR_WHITE : COLOR_BLACK;
         }
 
         res->content.join_game_content.chat_udp_port = ntohs(game_room->chat_broadcast_addr.sin_port);

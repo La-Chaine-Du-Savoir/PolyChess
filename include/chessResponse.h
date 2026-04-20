@@ -99,6 +99,7 @@ typedef struct {
     bool success;
     int chat_udp_port;
     int board_udp_port;
+    Color player_color;
 } joinGameRoomResponseContent;
 
 typedef enum {
