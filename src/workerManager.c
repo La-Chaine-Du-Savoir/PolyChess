@@ -315,3 +315,20 @@ bool worker_manager_start_game(WorkerManager *wm, Game *game){
     LOG("Failed to start game %d: no reachable workers available", game->id);
     return false;
 }
+
+bool worker_manager_launch_game(WorkerManager *wm, int white_id, const char white_username[30], int black_id, const char black_username[30], struct sockaddr_storage *out_worker) {
+    if (wm == NULL || out_worker == NULL || white_username == NULL || black_username == NULL) {
+        return false;
+    }
+
+    if (!worker_manager_schedule_next(wm, out_worker)) {
+        LOG("worker_manager_launch_game: no worker available to launch game %d(%s) vs %d(%s)",
+            white_id, white_username, black_id, black_username);
+        return false;
+    }
+
+    LOG("Assigned worker for game %d(%s) vs %d(%s)", white_id, white_username, black_id, black_username);
+
+    //TODO: Communication avec le worker
+    return true;
+}

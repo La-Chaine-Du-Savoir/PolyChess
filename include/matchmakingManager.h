@@ -4,6 +4,7 @@
 #include <stdbool.h> 
 #include <time.h>
 #include <pthread.h>
+#include "poolType.h"
 #include "workerManager.h"
 #include "storageManager.h"
 #include "gameRegistry.h"
@@ -15,14 +16,6 @@ typedef struct {
     int id;
     char username[30];
 } PlayerInfo;
-
-/**
- * @brief Définit les différents types de règles de matchmaking.
- */
-typedef enum {
-    POOL_OPEN,
-    POOL_TOURNAMENT
-} PoolType;
 
 /**
  * @brief État actuel du cycle de vie d'une pool.
@@ -103,6 +96,14 @@ bool matchmaking_manager_add_player(MatchmakingManager *mm, PlayerInfo player, i
  * @return true en cas de succès.
  */
 bool matchmaking_manager_add_winner(MatchmakingManager *mm, int user_id, int pool_id);
+
+/**
+ * @brief Retire un joueur de toutes les pools actives s'il est présent.
+ * @param mm Pointeur vers le gestionnaire.
+ * @param user_id L'identifiant du joueur à retirer.
+ * @return true si un joueur a été retiré.
+ */
+bool matchmaking_manager_remove_player(MatchmakingManager *mm, int user_id);
 
 /**
  * @brief Fonction de mise à jour principale du matchmaking.

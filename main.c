@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include "chessBoard.h"
 #include "chessPiece.h"
-#include "storageManager.h" // N'oublie pas l'inclusion de ton nouveau manager
+#include "storageManager.h"
 
 int main() {
     // ==========================================
@@ -12,7 +12,7 @@ int main() {
 
     StorageManager sm;
     // Initialisation avec le nom du fichier de test
-    if (!storage_manager_init(&sm, "users.dat")) {
+    if (!storage_manager_init(&sm, "users.data", "histories.data")) {
         fprintf(stderr, "Erreur fatale : impossible d'initialiser le stockage.\n");
         return 1;
     }

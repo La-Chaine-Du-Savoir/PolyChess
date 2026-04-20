@@ -1,7 +1,9 @@
 #ifndef CHESS_REQUEST_H
 #define CHESS_REQUEST_H
 #include "chessBoard.h"
-#include "matchmakingManager.h"
+#include "poolType.h"
+#include "chessHistory.h"
+#include "gameRegistry.h"
 
 typedef enum {
     // Serveur
@@ -13,6 +15,12 @@ typedef enum {
     // Worker
     REQ_DECLARE_WORKER,
     REQ_CREATE_ROOM,
+    REQ_DECLARE_END_GAME,
+    REQ_GET_CHESS_HISTORY,
+    REQ_GET_CURRENT_GAMES,
+    REQ_GET_USER_INFO,
+    REQ_CREATE_TOURNAMENT,
+    REQ_LEAVE_MATCHMAKING,
 
     // Gameroom
     REQ_MOVEMENT,
@@ -60,6 +68,33 @@ typedef struct {
     int listen_port;
 } declareWorkerRequestContent;
 
+/* GameResult is defined in chessHistory.h to avoid duplication */
+
+typedef struct {
+    int game_id;
+    int winner_id;
+    ChessHistory history;
+} declareEndGameRequestContent;
+
+typedef struct {
+    int user_id;
+} getChessHistoryRequestContent;
+
+typedef struct {
+} getCurrentGamesRequestContent;
+
+typedef struct {
+    int user_id;
+} getUserInfoRequestContent;
+
+typedef struct {
+    int user_id;
+    int player_count;
+} createTournamentRequestContent;
+
+typedef struct {
+    int user_id;
+} leaveMatchmakingRequestContent;
 
 // ------------------------------------------------------
 // -------------------- Gameroom ------------------------
@@ -101,11 +136,17 @@ typedef union {
     getAssignedGameRequestContent get_assigned_game_content;
     createGameRoomRequestContent create_game_room_request_content;
     declareWorkerRequestContent declare_worker_content;
+    declareEndGameRequestContent declare_end_game_content;
+    getChessHistoryRequestContent get_chess_history_content;
+    getCurrentGamesRequestContent get_current_games_content;
+    createTournamentRequestContent create_tournament_content;
+    leaveMatchmakingRequestContent leave_matchmaking_content;
     joinGameRoomRequestContent join_game_content;
     abandonGameRequestContent abandon_game_content;
     leaveGameRoomRequestContent leave_game_content;
     terminateGameRoomRequestContent terminate_game_room_request_content;
     movePieceRequestContent move_piece_content;
+    getUserInfoRequestContent get_user_info_content;
 }chessRequestContent;
 
 typedef struct {

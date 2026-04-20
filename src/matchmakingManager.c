@@ -15,13 +15,13 @@ bool matchmaking_manager_init(MatchmakingManager *mm, WorkerManager *wm, GameReg
     mm->next_pool_id = 1;
 
     if (pthread_mutex_init(&mm->mutex_next_id, NULL) != 0) {
-        LOG("erreur : échec init mutex_next_id");
+        LOG("error: failed to initialize mutex_next_id");
         list_free(&mm->pools);
         return false;
     }
 
     if (pthread_mutex_init(&mm->mutex_pools, NULL) != 0) {
-        LOG("erreur : échec init mutex_pools");
+        LOG("error: failed to initialize mutex_pools");
         list_free(&mm->pools);
         pthread_mutex_destroy(&mm->mutex_next_id);
         return false;
@@ -139,10 +139,12 @@ static bool list_remove_player_by_id(List *l, int target_id, PlayerInfo *out_pla
     return false;
 }
 
-static void start_game(MatchmakingManager *mm, PlayerInfo user1, PlayerInfo user2){
-    LOG("Lancement d'une partie entre %s et %s", user1.username, user2.username);
+static void start_game(MatchmakingManager *mm, PlayerInfo user1, PlayerInfo user2, int pool_id, PoolType pool_type) {
+    LOG("Starting game between %s and %s", user1.username, user2.username);
 
     Game new_game = {0};
+    new_game.pool_id = pool_id;
+    new_game.pool_type = pool_type;
     new_game.id = game_registry_get_next_id(mm->game_registry);
     new_game.white_id = user1.id;
     size_t max_len = sizeof(user1.username) - 1;
@@ -185,21 +187,34 @@ bool matchmaking_manager_add_player(MatchmakingManager *mm, PlayerInfo player, i
     }
 
     pthread_mutex_lock(&target_pool->mutex);
-
-    if (target_pool->type == POOL_TOURNAMENT) {   
+    if (target_pool->type == POOL_TOURNAMENT) {
         if (target_pool->status == PENDING && target_pool->active_players.length < (size_t)target_pool->max_players) {
             success = list_append(&target_pool->active_players, &player);
+
+            /* Si la pool atteint sa capacité, on démarre la première manche */
+            if (success && target_pool->active_players.length == (size_t)target_pool->max_players) {
+                target_pool->status = IN_PROGRESS;
+                target_pool->matches_pending = target_pool->active_players.length / 2;
+
+                /* Lancer tous les matchs initiaux */
+                for (int i = 0; i < target_pool->matches_pending; i++) {
+                    PlayerInfo p1, p2;
+                    if (!list_pop(&target_pool->active_players, &p1, 0)) break;
+                    if (!list_pop(&target_pool->active_players, &p2, 0)) break;
+                    start_game(mm, p1, p2, pool_id, target_pool->type);
+                }
+            }
         }
     } else if (target_pool->type == POOL_OPEN) {
         success = list_append(&target_pool->active_players, &player);
 
         if (success && target_pool->active_players.length >= 2) {
             PlayerInfo p1, p2;
-            
+
             list_pop(&target_pool->active_players, &p1, 0);
             list_pop(&target_pool->active_players, &p2, 0);
 
-            start_game(mm, p1, p2);
+            start_game(mm, p1, p2, pool_id, target_pool->type);
         }
     }
 
@@ -265,4 +280,35 @@ bool matchmaking_manager_add_winner(MatchmakingManager *mm, int user_id, int poo
     }
 
     return true;
+}
+
+bool matchmaking_manager_remove_player(MatchmakingManager *mm, int user_id){
+    if (!mm) return false;
+
+    pthread_mutex_lock(&mm->mutex_pools);
+
+    for (size_t i = 0; i < mm->pools.length; i++) {
+        Pool *p = (Pool *)list_get_pointer(&mm->pools, i);
+        if (!p) continue;
+
+        pthread_mutex_lock(&p->mutex);
+
+        PlayerInfo removed;
+        bool was_removed = list_remove_player_by_id(&p->active_players, user_id, &removed);
+
+        if (!was_removed) {
+            /* try removing from next_round_players as well */
+            was_removed = list_remove_player_by_id(&p->next_round_players, user_id, &removed);
+        }
+
+        pthread_mutex_unlock(&p->mutex);
+
+        if (was_removed) {
+            pthread_mutex_unlock(&mm->mutex_pools);
+            return true;
+        }
+    }
+
+    pthread_mutex_unlock(&mm->mutex_pools);
+    return false;
 }

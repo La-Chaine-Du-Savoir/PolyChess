@@ -1,14 +1,15 @@
 #include "chessServer.h"
 #include "utils.h"
 #include "matchmakingManager.h"
+#include "poolType.h"
 #include <sys/socket.h>
 #include <arpa/inet.h>
 #include <unistd.h>
 #include <string.h>
 
-bool chess_server_init(chessServer *cs, int port, char * user_storage_path){
+bool chess_server_init(chessServer *cs, int port, char * user_storage_path, char * history_storage_path){
     if (!worker_manager_init(&cs->worker_manager)){ return false; }
-    if (!storage_manager_init(&cs->storage_manager, user_storage_path)){ return false; }
+    if (!storage_manager_init(&cs->storage_manager, user_storage_path, history_storage_path)){ return false; }
     if (!game_registry_init(&cs->game_registry)){ return false; }
     if (!matchmaking_manager_init(&cs->matchmaking_manager, &cs->worker_manager, &cs->game_registry)){ return false; }
 
@@ -101,7 +102,6 @@ static void handle_register(chessServer *cs, const registerRequestContent *data,
 static void handle_join_matchmaking(chessServer *cs, const joinMatchmakingRequestContent *data, chessResponse *res){
     res->type = RES_JOIN_MATCHMAKING;
 
-    //TODO vérification si le joueur est dans une partie ou un tournoi
     if(game_registry_get_by_player_id(&cs->game_registry, NULL, data->user_id)){
         res->content.join_matchmaking_content.success = false;
         return;
@@ -109,8 +109,8 @@ static void handle_join_matchmaking(chessServer *cs, const joinMatchmakingReques
 
     bool isOK;
     PlayerInfo player = {.id = data->user_id};
-    strncpy(player.username, data->username, sizeof(data->username)-1);
-    player.username[30] = 0;
+    strncpy(player.username, data->username, sizeof(player.username) - 1);
+    player.username[sizeof(player.username) - 1] = '\0';
     if(data->pool_type == POOL_OPEN){
         isOK = matchmaking_manager_add_player(&cs->matchmaking_manager, player, cs->matchmaking_manager.default_pool_id);
     }else{
@@ -166,6 +166,106 @@ static void handle_declare_worker(chessServer *cs, const declareWorkerRequestCon
     }
 }
 
+static void handle_declare_end_game(chessServer *cs, const declareEndGameRequestContent *data, chessResponse *res){
+    res->type = RES_DECLARE_END_GAME;
+    Game game;
+    bool found = game_registry_remove_by_id(&cs->game_registry, &game, data->game_id);
+    
+    res->content.declare_end_game_content.success = found;
+
+    if (!found || data->history.result == CANCELED) {
+        return;
+    }
+
+    // Récupérer les stats des deux joueurs
+    User white_player, black_player;
+    if (!storage_manager_get_user_by_id(&cs->storage_manager, game.white_id, &white_player) ||
+        !storage_manager_get_user_by_id(&cs->storage_manager, game.black_id, &black_player)) {
+        return;
+    }
+
+    // Mettre à jour les stats en fonction du résultat
+    switch (data->history.result) {
+        case WHITE_WINS:
+            white_player.wins++;
+            black_player.losses++;
+            break;
+        case BLACK_WINS:
+            black_player.wins++;
+            white_player.losses++;
+            break;
+        case DRAW:
+            white_player.draws++;
+            black_player.draws++;
+            break;
+        default:
+            return;
+    }
+
+    // Recalculer les ratios
+    int white_total = white_player.wins + white_player.losses + white_player.draws;
+    white_player.ratio = white_total > 0 ? (float)white_player.wins / white_total : 0.0f;
+
+    int black_total = black_player.wins + black_player.losses + black_player.draws;
+    black_player.ratio = black_total > 0 ? (float)black_player.wins / black_total : 0.0f;
+
+    // Sauvegarder les stats mises à jour
+    storage_manager_update_user(&cs->storage_manager, &white_player);
+    storage_manager_update_user(&cs->storage_manager, &black_player);
+
+    // Enregistrer l'historique de la partie
+    storage_manager_add_history(&cs->storage_manager, &data->history);
+
+    // Dans le cas d'un tournoi on le prévient de la fin de partie
+    if (game.pool_type == POOL_TOURNAMENT) {
+        matchmaking_manager_add_winner(&cs->matchmaking_manager, data->winner_id, game.pool_id);
+    }
+}
+
+static void handle_get_chess_history(chessServer *cs, const getChessHistoryRequestContent *data, chessResponse *res){
+    res->type = RES_GET_CHESS_HISTORY;
+    int count = storage_manager_get_last_histories_by_user(&cs->storage_manager, data->user_id, res->content.get_chess_history_content.history, 50);
+    res->content.get_chess_history_content.success = count >= 0;
+    res->content.get_chess_history_content.count = count >= 0 ? count : 0;
+}
+
+static void handle_get_current_games(chessServer *cs, chessResponse *res){
+    res->type = RES_GET_CURRENT_GAMES;
+    int count = game_registry_get_n_lasts(&cs->game_registry, res->content.get_current_games_content.games, 50);
+    res->content.get_current_games_content.success = count >= 0;
+    res->content.get_current_games_content.count = count >= 0 ? count : 0;
+}
+
+static void handle_get_user_info(chessServer *cs, const getUserInfoRequestContent *data, chessResponse *res){
+    res->type = RES_GET_USER_INFO;
+    User user;
+    bool success = storage_manager_get_user_by_id(&cs->storage_manager, data->user_id, &user);
+    
+    res->content.get_user_info_content.success = success;
+    if(success){
+        res->content.get_user_info_content.id = user.id;
+        size_t max_len = sizeof(res->content.get_user_info_content.username) - 1;
+        strncpy(res->content.get_user_info_content.username, user.username, max_len);
+        res->content.get_user_info_content.username[max_len] = '\0';
+        res->content.get_user_info_content.wins = user.wins;
+        res->content.get_user_info_content.losses = user.losses;
+        res->content.get_user_info_content.draws = user.draws;
+        res->content.get_user_info_content.ratio = user.ratio;
+    }
+}
+
+static void handle_create_tournament(chessServer *cs, const createTournamentRequestContent *data, chessResponse *res){
+    res->type = RES_CREATE_TOURNAMENT;
+    int pool_id = matchmaking_manager_create_pool(&cs->matchmaking_manager, POOL_TOURNAMENT, data->player_count, 3600); //temps arbitraire car non implémenté pour l'instant
+    res->content.create_tournament_content.success = pool_id != -1;
+    res->content.create_tournament_content.tournament_id = pool_id;
+}
+
+static void handle_leave_matchmaking(chessServer *cs, const leaveMatchmakingRequestContent *data, chessResponse *res){
+    res->type = RES_LEAVE_MATCHMAKING;
+    res->content.leave_matchmaking_content.success = matchmaking_manager_remove_player(&cs->matchmaking_manager, data->user_id);
+}
+
 static void handle_bad_request(chessResponse *res) {
     res->type = RES_BAD_REQUEST; 
 }
@@ -194,6 +294,24 @@ void chess_server_process_request(chessServer *cs, struct sockaddr_storage *clie
         break;
     case REQ_DECLARE_WORKER:
         handle_declare_worker(cs, &req->content.declare_worker_content, client_addr, res);
+        break;
+    case REQ_DECLARE_END_GAME:
+        handle_declare_end_game(cs, &req->content.declare_end_game_content, res);
+        break;
+    case REQ_GET_CHESS_HISTORY:
+        handle_get_chess_history(cs, &req->content.get_chess_history_content, res);
+        break;
+    case REQ_GET_CURRENT_GAMES:
+        handle_get_current_games(cs, res);
+        break;
+    case REQ_GET_USER_INFO:
+        handle_get_user_info(cs, &req->content.get_user_info_content, res);
+        break;
+    case REQ_CREATE_TOURNAMENT:
+        handle_create_tournament(cs, &req->content.create_tournament_content, res);
+        break;
+    case REQ_LEAVE_MATCHMAKING:
+        handle_leave_matchmaking(cs, &req->content.leave_matchmaking_content, res);
         break;
     case REQ_BAD_REQUEST:
         handle_bad_request(res);
