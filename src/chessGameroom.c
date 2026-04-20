@@ -219,6 +219,14 @@ void gameroom_register_udp_client(GameRoom *game_room, int user_id, struct socka
             viewer.board_udp_address = *client_addr;
             viewer.board_ready = true;
             LOG("Canal PLATEAU prêt pour le joueur %d", user_id);
+
+            sendto(game_room->board_udp_socket,
+                       game_room->board,
+                       sizeof(ChessBoard),
+                       0,
+                       (struct sockaddr*)&viewer.board_udp_address,
+                       sizeof(viewer.board_udp_address));
+
         }
 
         list_set(&game_room->viewers, &viewer, index);
