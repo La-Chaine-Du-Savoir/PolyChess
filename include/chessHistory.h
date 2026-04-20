@@ -9,6 +9,13 @@
 /**
  * @brief Stocke l'historique d'une partie (joueurs et mouvements).
  */
+typedef enum {
+    CANCELED,
+    WHITE_WINS,
+    BLACK_WINS,
+    DRAW
+} GameResult;
+
 typedef struct {
     int white_id;
     char white_username[30];
@@ -17,6 +24,7 @@ typedef struct {
 
     Move moves[HISTORY_MAX_MOVES];
     int count;
+    GameResult result;
 } ChessHistory;
 
 /**
@@ -41,5 +49,14 @@ bool chess_history_init(ChessHistory *h, int white_id, char white_username[30], 
  * @return true si le mouvement a été ajouté, false sinon.
  */
 bool chess_history_add_move(ChessHistory *h, const Move *m);
+
+/**
+ * @brief Définit le résultat d'une partie dans l'historique.
+ *
+ * @param h Pointeur vers l'historique.
+ * @param result Le résultat à appliquer.
+ * @return true si l'opération a réussi, false sinon.
+ */
+bool chess_history_set_result(ChessHistory *h, GameResult result);
 
 #endif

@@ -160,7 +160,7 @@ static void handle_declare_end_game(chessServer *cs, const declareEndGameRequest
     
     res->content.declare_end_game_content.success = found;
 
-    if (!found || data->result == CANCELED) {
+    if (!found || data->history.result == CANCELED) {
         return;
     }
 
@@ -172,7 +172,7 @@ static void handle_declare_end_game(chessServer *cs, const declareEndGameRequest
     }
 
     // Mettre à jour les stats en fonction du résultat
-    switch (data->result) {
+    switch (data->history.result) {
         case WHITE_WINS:
             white_player.wins++;
             black_player.losses++;

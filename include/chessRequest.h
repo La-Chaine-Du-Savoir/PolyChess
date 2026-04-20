@@ -54,16 +54,10 @@ typedef struct {
 typedef struct {
 } declareWorkerRequestContent;
 
-typedef enum {
-    CANCELED,
-    WHITE_WINS,
-    BLACK_WINS,
-    DRAW
-} GameResult;
+/* GameResult is defined in chessHistory.h to avoid duplication */
 
 typedef struct {
     int game_id;
-    GameResult result;
     int winner_id;
     ChessHistory history;
 } declareEndGameRequestContent;
