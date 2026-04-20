@@ -183,17 +183,30 @@ bool matchmaking_manager_add_player(MatchmakingManager *mm, PlayerInfo player, i
     }
 
     pthread_mutex_lock(&target_pool->mutex);
-
-    if (target_pool->type == POOL_TOURNAMENT) {   
+    if (target_pool->type == POOL_TOURNAMENT) {
         if (target_pool->status == PENDING && target_pool->active_players.length < (size_t)target_pool->max_players) {
             success = list_append(&target_pool->active_players, &player);
+
+            /* Si la pool atteint sa capacité, on démarre la première manche */
+            if (success && target_pool->active_players.length == (size_t)target_pool->max_players) {
+                target_pool->status = IN_PROGRESS;
+                target_pool->matches_pending = target_pool->active_players.length / 2;
+
+                /* Lancer tous les matchs initiaux */
+                for (int i = 0; i < target_pool->matches_pending; i++) {
+                    PlayerInfo p1, p2;
+                    if (!list_pop(&target_pool->active_players, &p1, 0)) break;
+                    if (!list_pop(&target_pool->active_players, &p2, 0)) break;
+                    start_game(mm, p1, p2, pool_id, target_pool->type);
+                }
+            }
         }
     } else if (target_pool->type == POOL_OPEN) {
         success = list_append(&target_pool->active_players, &player);
 
         if (success && target_pool->active_players.length >= 2) {
             PlayerInfo p1, p2;
-            
+
             list_pop(&target_pool->active_players, &p1, 0);
             list_pop(&target_pool->active_players, &p2, 0);
 

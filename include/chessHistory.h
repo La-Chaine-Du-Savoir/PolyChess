@@ -55,8 +55,7 @@ bool chess_history_add_move(ChessHistory *h, const Move *m);
  *
  * @param h Pointeur vers l'historique.
  * @param result Le résultat à appliquer.
- * @return true si l'opération a réussi, false sinon.
  */
-bool chess_history_set_result(ChessHistory *h, GameResult result);
+void chess_history_set_result(ChessHistory *h, GameResult result);
 
 #endif
