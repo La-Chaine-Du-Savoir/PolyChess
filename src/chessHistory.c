@@ -30,17 +30,7 @@ bool chess_history_add_move(ChessHistory *h, const Move *m) {
     return true;
 }
 
-bool chess_history_set_result(ChessHistory *h, GameResult result) {
-    if (h == NULL) return false;
-
-    switch (result) {
-        case CANCELED:
-        case WHITE_WINS:
-        case BLACK_WINS:
-        case DRAW:
-            h->result = result;
-            return true;
-        default:
-            return false;
-    }
+void chess_history_set_result(ChessHistory *h, GameResult result) {
+    if (h == NULL) return;
+    h->result = result;
 }
