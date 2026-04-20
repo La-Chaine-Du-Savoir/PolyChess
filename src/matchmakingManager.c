@@ -183,17 +183,30 @@ bool matchmaking_manager_add_player(MatchmakingManager *mm, PlayerInfo player, i
     }
 
     pthread_mutex_lock(&target_pool->mutex);
-
-    if (target_pool->type == POOL_TOURNAMENT) {   
+    if (target_pool->type == POOL_TOURNAMENT) {
         if (target_pool->status == PENDING && target_pool->active_players.length < (size_t)target_pool->max_players) {
             success = list_append(&target_pool->active_players, &player);
+
+            /* Si la pool atteint sa capacité, on démarre la première manche */
+            if (success && target_pool->active_players.length == (size_t)target_pool->max_players) {
+                target_pool->status = IN_PROGRESS;
+                target_pool->matches_pending = target_pool->active_players.length / 2;
+
+                /* Lancer tous les matchs initiaux */
+                for (int i = 0; i < target_pool->matches_pending; i++) {
+                    PlayerInfo p1, p2;
+                    if (!list_pop(&target_pool->active_players, &p1, 0)) break;
+                    if (!list_pop(&target_pool->active_players, &p2, 0)) break;
+                    start_game(mm, p1, p2, pool_id, target_pool->type);
+                }
+            }
         }
     } else if (target_pool->type == POOL_OPEN) {
         success = list_append(&target_pool->active_players, &player);
 
         if (success && target_pool->active_players.length >= 2) {
             PlayerInfo p1, p2;
-            
+
             list_pop(&target_pool->active_players, &p1, 0);
             list_pop(&target_pool->active_players, &p2, 0);
 
@@ -263,4 +276,35 @@ bool matchmaking_manager_add_winner(MatchmakingManager *mm, int user_id, int poo
     }
 
     return true;
+}
+
+bool matchmaking_manager_remove_player(MatchmakingManager *mm, int user_id){
+    if (!mm) return false;
+
+    pthread_mutex_lock(&mm->mutex_pools);
+
+    for (size_t i = 0; i < mm->pools.length; i++) {
+        Pool *p = (Pool *)list_get_pointer(&mm->pools, i);
+        if (!p) continue;
+
+        pthread_mutex_lock(&p->mutex);
+
+        PlayerInfo removed;
+        bool was_removed = list_remove_player_by_id(&p->active_players, user_id, &removed);
+
+        if (!was_removed) {
+            /* try removing from next_round_players as well */
+            was_removed = list_remove_player_by_id(&p->next_round_players, user_id, &removed);
+        }
+
+        pthread_mutex_unlock(&p->mutex);
+
+        if (was_removed) {
+            pthread_mutex_unlock(&mm->mutex_pools);
+            return true;
+        }
+    }
+
+    pthread_mutex_unlock(&mm->mutex_pools);
+    return false;
 }

@@ -1,6 +1,7 @@
 #include "chessServer.h"
 #include "utils.h"
 #include "matchmakingManager.h"
+#include "poolType.h"
 #include <sys/socket.h>
 #include <arpa/inet.h>
 #include <unistd.h>
@@ -101,7 +102,6 @@ static void handle_register(chessServer *cs, const registerRequestContent *data,
 static void handle_join_matchmaking(chessServer *cs, const joinMatchmakingRequestContent *data, chessResponse *res){
     res->type = RES_JOIN_MATCHMAKING;
 
-    //TODO vérification si le joueur est dans une partie ou un tournoi
     if(game_registry_get_by_player_id(&cs->game_registry, NULL, data->user_id)){
         res->content.join_matchmaking_content.success = false;
         return;
@@ -109,8 +109,8 @@ static void handle_join_matchmaking(chessServer *cs, const joinMatchmakingReques
 
     bool isOK;
     PlayerInfo player = {.id = data->user_id};
-    strncpy(player.username, data->username, sizeof(data->username)-1);
-    player.username[30] = 0;
+    strncpy(player.username, data->username, sizeof(player.username) - 1);
+    player.username[sizeof(player.username) - 1] = '\0';
     if(data->pool_type == POOL_OPEN){
         isOK = matchmaking_manager_add_player(&cs->matchmaking_manager, player, cs->matchmaking_manager.default_pool_id);
     }else{
@@ -160,7 +160,7 @@ static void handle_declare_end_game(chessServer *cs, const declareEndGameRequest
     
     res->content.declare_end_game_content.success = found;
 
-    if (!found || data->result == CANCELED) {
+    if (!found || data->history.result == CANCELED) {
         return;
     }
 
@@ -172,7 +172,7 @@ static void handle_declare_end_game(chessServer *cs, const declareEndGameRequest
     }
 
     // Mettre à jour les stats en fonction du résultat
-    switch (data->result) {
+    switch (data->history.result) {
         case WHITE_WINS:
             white_player.wins++;
             black_player.losses++;
@@ -241,6 +241,18 @@ static void handle_get_user_info(chessServer *cs, const getUserInfoRequestConten
     }
 }
 
+static void handle_create_tournament(chessServer *cs, const createTournamentRequestContent *data, chessResponse *res){
+    res->type = RES_CREATE_TOURNAMENT;
+    int pool_id = matchmaking_manager_create_pool(&cs->matchmaking_manager, POOL_TOURNAMENT, data->player_count, 3600); //temps arbitraire car non implémenté pour l'instant
+    res->content.create_tournament_content.success = pool_id != -1;
+    res->content.create_tournament_content.tournament_id = pool_id;
+}
+
+static void handle_leave_matchmaking(chessServer *cs, const leaveMatchmakingRequestContent *data, chessResponse *res){
+    res->type = RES_LEAVE_MATCHMAKING;
+    res->content.leave_matchmaking_content.success = matchmaking_manager_remove_player(&cs->matchmaking_manager, data->user_id);
+}
+
 static void handle_bad_request(chessResponse *res) {
     res->type = RES_BAD_REQUEST; 
 }
@@ -281,6 +293,12 @@ void chess_server_process_request(chessServer *cs, struct sockaddr_storage *clie
         break;
     case REQ_GET_USER_INFO:
         handle_get_user_info(cs, &req->content.get_user_info_content, res);
+        break;
+    case REQ_CREATE_TOURNAMENT:
+        handle_create_tournament(cs, &req->content.create_tournament_content, res);
+        break;
+    case REQ_LEAVE_MATCHMAKING:
+        handle_leave_matchmaking(cs, &req->content.leave_matchmaking_content, res);
         break;
     case REQ_BAD_REQUEST:
         handle_bad_request(res);
