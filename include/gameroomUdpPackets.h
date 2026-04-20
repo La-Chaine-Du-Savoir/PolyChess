@@ -34,4 +34,12 @@ typedef struct {
     char text[256];
 } UdpChatPacket;
 
+/**
+ * @brief Le paquet de plateau envoyé par le worker
+ */
+typedef struct {
+    uint32_t hash;      // La signature unique du plateau
+    ChessBoard board;   // Le plateau en lui-même
+} UdpBoardPacket;
+
 #endif

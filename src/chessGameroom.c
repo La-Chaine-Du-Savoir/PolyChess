@@ -219,10 +219,12 @@ void gameroom_register_udp_client(GameRoom *game_room, int user_id, struct socka
             viewer.board_udp_address = *client_addr;
             viewer.board_ready = true;
             LOG("Canal PLATEAU prêt pour le joueur %d", user_id);
-
+            UdpBoardPacket init_packet;
+            init_packet.hash = calculate_board_hash(game_room->board);
+            init_packet.board = *game_room->board;
             sendto(game_room->board_udp_socket,
-                       game_room->board,
-                       sizeof(ChessBoard),
+                       &init_packet,
+                       sizeof(UdpBoardPacket),
                        0,
                        (struct sockaddr*)&viewer.board_udp_address,
                        sizeof(viewer.board_udp_address));
@@ -269,14 +271,16 @@ void gameroom_broadcast_chat_packet(GameRoom *game_room, const char *packet_data
     pthread_mutex_unlock(&game_room->mutex);
 }
 
-
-void broadcast_board(GameRoom *game_room)
+// Fonction interne auxiliaire à broadcast
+void gameroom_broadcast_board_packet_nolock(GameRoom *game_room)
 {
     if (game_room == NULL || game_room->board == NULL) return;
 
-    pthread_mutex_lock(&game_room->mutex);
+    UdpBoardPacket packet;
+    packet.hash = calculate_board_hash(game_room->board);
+    packet.board = *game_room->board;
+    size_t data_size = sizeof(UdpBoardPacket);
 
-    size_t data_size = sizeof(ChessBoard);
     List *l = &game_room->viewers;
     ViewerInfo viewer;
 
@@ -284,7 +288,7 @@ void broadcast_board(GameRoom *game_room)
         if (list_get(l, &viewer, (int)i)) {
             if (viewer.board_ready) {
                 ssize_t bytes_sent = sendto(game_room->board_udp_socket,
-                                            game_room->board,
+                                            &packet,
                                             data_size,
                                             0,
                                             (struct sockaddr *)&viewer.board_udp_address,
@@ -296,7 +300,13 @@ void broadcast_board(GameRoom *game_room)
             }
         }
     }
+}
 
+void gameroom_broadcast_board_packet(GameRoom *game_room)
+{
+    if (game_room == NULL) return;
+    pthread_mutex_lock(&game_room->mutex);
+    gameroom_broadcast_board_packet_nolock(game_room);
     pthread_mutex_unlock(&game_room->mutex);
 }
 
@@ -372,13 +382,18 @@ static void handle_move_piece(GameRoom *game_room, const movePieceRequestContent
     res->content.move_piece_content.success = false;
     res->content.move_piece_content.move_response = BAD_MOVE;
 
+    LOG("GameRoom [%d] : Mouvement demandé : de (%d,%d) vers (%d,%d)",
+        game_room->game_room_id, data->move.from.x, data->move.from.y, data->move.to.x, data->move.to.y);
+
     pthread_mutex_lock(&game_room->mutex);
 
     Color current_turn = board_get_turn(game_room->board);
-
     // Vérification de l'identité du joueur selon le tour
     if ((current_turn == COLOR_WHITE && data->user_id != game_room->white_player_id) ||
         (current_turn == COLOR_BLACK && data->user_id != game_room->black_player_id)) {
+
+        LOG("GameRoom [%d] : REFUSÉ (BAD_PLAYER) - Le joueur %d n'a pas le droit de jouer pour les %s !",
+            game_room->game_room_id, data->user_id, current_turn == COLOR_WHITE ? "Blancs" : "Noirs");
 
         res->content.move_piece_content.move_response = BAD_PLAYER;
 
@@ -387,34 +402,47 @@ static void handle_move_piece(GameRoom *game_room, const movePieceRequestContent
     }
     // -----------------------------------
 
+    LOG("GameRoom [%d] : Joueur autorisé. Vérification des règles...", game_room->game_room_id);
+
     // Logique de mouvement
     if (board_piece_has_moves(game_room->board, data->move.from)) {
         if (board_is_valid_move(game_room->board, &data->move)) {
 
-            switch (board_apply_move(game_room->board, &data->move)) {
+            int apply_result = board_apply_move(game_room->board, &data->move);
+            LOG("GameRoom [%d] : Résultat de board_apply_move() = %d", game_room->game_room_id, apply_result);
+
+            switch (apply_result) {
                 case 1:
                     res->content.move_piece_content.success = true;
                     res->content.move_piece_content.move_response = MOVE_PLAYED;
 
+                    LOG("GameRoom [%d] : Mouvement VALIDE et APPLIQUÉ ! Envoi du plateau...", game_room->game_room_id);
+
                     // On envoie manuellement le plateau après chaque coup en plus de la routine UDP
-                    broadcast_board(game_room);
+                    gameroom_broadcast_board_packet_nolock(game_room);
                     check_game_state(game_room);
                     break;
                 case -2 :
                     res->content.move_piece_content.move_response = BAD_PLAYER;
+                    LOG("GameRoom [%d] : Mouvement REFUSÉ (BAD_PLAYER) par apply_move", game_room->game_room_id);
                     break;
                 default:
                     res->content.move_piece_content.move_response = BAD_MOVE;
+                    LOG("GameRoom [%d] : Mouvement REFUSÉ (BAD_MOVE) par apply_move", game_room->game_room_id);
                     break;
             }
+        } else {
+            LOG("GameRoom [%d] : Mouvement REFUSÉ (board_is_valid_move = false)", game_room->game_room_id);
         }
     }
     else {
         res->content.move_piece_content.move_response = NO_MOVE;
+        LOG("GameRoom [%d] : Mouvement REFUSÉ (Aucun mouvement possible pour cette pièce)", game_room->game_room_id);
     }
 
     // FIN DE LA SECTION CRITIQUE
     pthread_mutex_unlock(&game_room->mutex);
+    LOG("GameRoom [%d] : Fin du traitement de la requête de mouvement.", game_room->game_room_id);
 }
 
 static void handle_bad_request(chessResponse *res) {

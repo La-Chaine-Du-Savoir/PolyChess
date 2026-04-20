@@ -21,15 +21,21 @@ typedef struct {
 // La fonction qui sera exécutée par le thread en arrière-plan
 void* ecouter_plateau_udp(void* arguments) {
     ThreadArgsUDP *args = (ThreadArgsUDP*)arguments;
-    ChessBoard plateau_recu;
+
+    UdpBoardPacket paquet_recu;
+    uint32_t last_known_hash = 0;
 
     while (*(args->partie_en_cours)) {
-        ssize_t bytes = recvfrom(args->udp_socket, &plateau_recu, sizeof(ChessBoard), 0, NULL, NULL);
-        
-        if (bytes == sizeof(ChessBoard)) {
+        ssize_t bytes = recvfrom(args->udp_socket, &paquet_recu, sizeof(UdpBoardPacket), 0, NULL, NULL);
+
+        // On vérifie la taille et le hash
+        if (bytes == sizeof(UdpBoardPacket) && paquet_recu.hash != last_known_hash) {
+            // On met à jour notre mémoire avec le nouveau hash
+            last_known_hash = paquet_recu.hash;
+
             pthread_mutex_lock(args->mutex_affichage);
-            *(args->plateau) = plateau_recu;
-            
+            *(args->plateau) = paquet_recu.board;
+
             // Le \r\033[K permet d'effacer proprement ce que le joueur était en train de taper
             printf("\r\033[K\n=== ÉCHIQUIER ===\n");
             board_print(args->plateau);

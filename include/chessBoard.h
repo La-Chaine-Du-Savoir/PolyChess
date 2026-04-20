@@ -1,6 +1,8 @@
 #ifndef CHESS_BOARD_H
 #define CHESS_BOARD_H
 
+#include <stdint.h>
+
 #include "chessPiece.h"
 #include "utils.h"
 
@@ -106,5 +108,8 @@ static inline int board_vec_to_idx(Vector2 pos) {
 static inline Vector2 board_idx_to_vec(int index) {
     return (Vector2){ .x = index % 8, .y = index / 8 };
 }
+
+// Crée une signature unique hash pour le plateau
+uint32_t calculate_board_hash(const ChessBoard *board);
 
 #endif

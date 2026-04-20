@@ -106,7 +106,7 @@ void* udp_board_thread_func(void* arg) {
             }
         }
 
-        broadcast_board(gr);
+        gameroom_broadcast_board_packet(gr);
     }
 
     LOG("Thread UDP Board terminé.");

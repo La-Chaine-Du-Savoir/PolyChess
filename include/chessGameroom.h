@@ -134,7 +134,7 @@ void gameroom_broadcast_chat_packet(GameRoom *game_room, const char *packet_data
  * @brief Diffuse l'état actuel de l'échiquier à tous les joueurs prêts.
  * @param game_room Pointeur vers le salon.
  */
-void broadcast_board(GameRoom *game_room);
+void gameroom_broadcast_board_packet(GameRoom *game_room);
 
 
 /**

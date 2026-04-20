@@ -1,4 +1,5 @@
 #include "chessBoard.h"
+
 #include "chessPiece.h"
 #include "utils.h"
 #include <stdio.h>
@@ -566,4 +567,16 @@ bool move_equals(const Move *m1, const Move *m2) {
            m1->is_en_passant == m2->is_en_passant &&
            m1->promotion == m2->promotion &&
            (!m1->promotion || m1->promotion_piece == m2->promotion_piece);
+}
+
+uint32_t calculate_board_hash(const ChessBoard *board) {
+    uint32_t hash = 2166136261u; // Offset basis FNV
+    const uint8_t *ptr = (const uint8_t *)board;
+
+    for (size_t i = 0; i < sizeof(ChessBoard); i++) {
+        hash ^= ptr[i];
+        hash *= 16777619u; // FNV prime
+    }
+
+    return hash;
 }
