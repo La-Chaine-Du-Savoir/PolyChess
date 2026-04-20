@@ -19,6 +19,8 @@ typedef enum {
     REQ_GET_CHESS_HISTORY,
     REQ_GET_CURRENT_GAMES,
     REQ_GET_USER_INFO,
+    REQ_CREATE_TOURNAMENT,
+    REQ_LEAVE_MATCHMAKING,
 
     // Gameroom
     REQ_MOVEMENT,
@@ -66,16 +68,10 @@ typedef struct {
     int listen_port;
 } declareWorkerRequestContent;
 
-typedef enum {
-    CANCELED,
-    WHITE_WINS,
-    BLACK_WINS,
-    DRAW
-} GameResult;
+/* GameResult is defined in chessHistory.h to avoid duplication */
 
 typedef struct {
     int game_id;
-    GameResult result;
     int winner_id;
     ChessHistory history;
 } declareEndGameRequestContent;
@@ -91,7 +87,14 @@ typedef struct {
     int user_id;
 } getUserInfoRequestContent;
 
+typedef struct {
+    int user_id;
+    int player_count;
+} createTournamentRequestContent;
 
+typedef struct {
+    int user_id;
+} leaveMatchmakingRequestContent;
 
 // ------------------------------------------------------
 // -------------------- Gameroom ------------------------
@@ -136,6 +139,8 @@ typedef union {
     declareEndGameRequestContent declare_end_game_content;
     getChessHistoryRequestContent get_chess_history_content;
     getCurrentGamesRequestContent get_current_games_content;
+    createTournamentRequestContent create_tournament_content;
+    leaveMatchmakingRequestContent leave_matchmaking_content;
     joinGameRoomRequestContent join_game_content;
     abandonGameRequestContent abandon_game_content;
     leaveGameRoomRequestContent leave_game_content;
