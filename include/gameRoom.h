@@ -1,5 +1,6 @@
 #ifndef GAME_ROOM_H
 #define GAME_ROOM_H
+#define GAMEROOM_CONNECTION_TIMEOUT 180 // 180 secondes max pour que les 2 joueurs se connectent
 
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -151,5 +152,12 @@ static void broadcast_board(GameRoom *game_room);
  */
 int gameroom_index_of_viewer(GameRoom* game_room, int viewer_id);
 
+/**
+ * @brief Lance la boucle principale de la salle de jeu (TCP).
+ * Bloque jusqu'à la fin de la partie ou l'expiration du délai de connexion.
+ * @param game_room Pointeur vers le salon.
+ * @return True si la partie est arrivée à complétion, False sinon
+ */
+bool gameroom_run(GameRoom *game_room);
 
 #endif

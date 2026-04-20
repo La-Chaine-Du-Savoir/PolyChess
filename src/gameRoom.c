@@ -5,8 +5,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/select.h>
+
 #include "chessBoard.h"
 
+#define SELECT_WAITING_TIME 15
 
 void gameroom_socket_init(GameRoom *game_room) {
     const int dS = CHECK(socket(PF_INET, SOCK_STREAM, 0), "gameroom socket creation failed");
@@ -41,10 +44,24 @@ void gameroom_udp_socket_init(int *udp_socket, struct sockaddr_in *udp_address, 
 }
 
 void gameroom_init(GameRoom *game_room, int white_player_id, int black_player_id) {
+    memset(game_room, 0, sizeof(GameRoom));
+    game_room->board = malloc(sizeof(ChessBoard));
+    if (game_room->board == NULL) {
+        LOG("ERREUR FATALE : Allocation mémoire du plateau échouée !");
+        exit(EXIT_FAILURE);
+    }
     board_setup_classic(game_room->board);
+    // Liste dynamique des joueurs / spectateurs
+    if (!list_init(&game_room->viewers, sizeof(ViewerInfo))) {
+        LOG("ERREUR FATALE : Initialisation de la liste viewers échouée !");
+        exit(EXIT_FAILURE);
+    }
     game_room->white_player_id = white_player_id;
     game_room->black_player_id = black_player_id;
     game_room->winner_id = -1;
+    game_room->player_connected_counter = 0;
+
+    // Sockets TCP et UDP
     gameroom_socket_init(game_room);
 
     gameroom_udp_socket_init(&game_room->chat_udp_socket, &game_room->chat_broadcast_addr, "Chat UDP socket creation failed");
@@ -55,6 +72,13 @@ void gameroom_terminate(GameRoom *game_room) {
     if(game_room->socket > -1) CHECK(close(game_room->socket), "gameroom socket closing failed");
     if(game_room->chat_udp_socket > -1) CHECK(close(game_room->chat_udp_socket),"gameroom chat UDP socket closing failed");
     if(game_room->board_udp_socket > -1) CHECK(close(game_room->board_udp_socket),"gameroom board UDP socket closing failed");
+
+    // Nettoyage de la mémoire qu'on a allouée dans le init 
+    list_free(&game_room->viewers);
+    if (game_room->board != NULL) {
+        free(game_room->board);
+        game_room->board = NULL;
+    }
 }
 
 bool gameroom_add_viewer(GameRoom* game_room, const int* viewer_id) {
@@ -326,13 +350,27 @@ static void handle_move_piece(GameRoom *game_room, const movePieceRequestContent
     res->type = RES_MOVE_PIECE;
     res->content.move_piece_content.success = false;
     res->content.move_piece_content.move_response = BAD_MOVE;
-    if (board_piece_has_moves(game_room->board,data->move.from)) {
+    // --- CORRECTION DU FREAKY FRIDAY ---
+    Color current_turn = board_get_turn(game_room->board);
+    
+    // Si c'est au tour des Blancs mais que le joueur n'est pas le joueur Blanc
+    if (current_turn == COLOR_WHITE && data->user_id != game_room->white_player_id) {
+        res->content.move_piece_content.move_response = BAD_PLAYER;
+        return;
+    }
+    // Si c'est au tour des Noirs mais que le joueur n'est pas le joueur Noir
+    if (current_turn == COLOR_BLACK && data->user_id != game_room->black_player_id) {
+        res->content.move_piece_content.move_response = BAD_PLAYER;
+        return;
+    }
+    // -----------------------------------
+
+    if (board_piece_has_moves(game_room->board, data->move.from)) {
         if (board_is_valid_move(game_room->board, &data->move)) {
             switch (board_apply_move(game_room->board, &data->move)) {
                 case 1:
                     res->content.move_piece_content.success = true;
                     res->content.move_piece_content.move_response = MOVE_PLAYED;
-                    // On envoie manuellement le plateau après chaque coup en plus de la routine
                     broadcast_board(game_room);
                     check_game_state(game_room);
                     break;
@@ -383,4 +421,115 @@ void gameroom_process_request(GameRoom *game_room, const chessRequest *req, ches
             handle_unsuported_action(res);
             break;
     }
+}
+
+bool gameroom_run(GameRoom *game_room) {
+    if (game_room == NULL) return false;
+
+    LOG("GameRoom [%d] : Début de la boucle de jeu TCP.", game_room->game_room_id);
+    bool game_room_terminated = false;
+    time_t start_time = time(NULL);
+
+
+    fd_set readfds;
+    struct timeval tv;
+
+    // Calcul du plus grand file descriptor pour select() 
+    int max_sd = game_room->socket;
+    if (game_room->chat_udp_socket > max_sd) max_sd = game_room->chat_udp_socket;
+    if (game_room->board_udp_socket > max_sd) max_sd = game_room->board_udp_socket;
+
+    // La boucle tourne tant qu'il n'y a pas de gagnant déclaré (ou d'égalité) et d'erreurs
+    while (game_room->winner_id == -1 && !game_room_terminated) {
+        tv.tv_sec = SELECT_WAITING_TIME;
+        tv.tv_usec = 0;
+        FD_SET(game_room->socket, &readfds);
+        FD_SET(game_room->chat_udp_socket, &readfds);
+        FD_SET(game_room->board_udp_socket, &readfds);
+
+        int activity = select(max_sd + 1, &readfds, NULL, NULL, &tv);
+
+        if (activity < 0) {
+            LOG("GameRoom [%d] : Erreur sur le select().", game_room->game_room_id);
+            game_room_terminated = true;
+        }
+        else if (activity == 0) {
+            // Le select a expiré (Timeout régulier de SELECT_WAITING_TIME)
+            if (game_room->player_connected_counter < 2) {
+                if (difftime(time(NULL), start_time) > GAMEROOM_CONNECTION_TIMEOUT) {
+                    LOG("GameRoom [%d] : Timeout, les joueurs ne se sont pas connectés à temps.", game_room->game_room_id);
+                    game_room_terminated = true;
+                }
+            }
+        }
+        else {
+            // REQUÊTES TCP (Mouvements, Rejoindre)
+            if (FD_ISSET(game_room->socket, &readfds)){
+                chessRequest req;
+                struct sockaddr_storage client_addr;
+                socklen_t addr_len = sizeof(client_addr);
+                int client_socket = gameroom_accept_request(game_room, &req, (struct sockaddr *)&client_addr, &addr_len);
+
+                if (client_socket >= 0) {
+                    chessResponse res;
+                    gameroom_process_request(game_room, &req, &res);
+                    send(client_socket, &res, sizeof(chessResponse), MSG_NOSIGNAL);
+                    close(client_socket);
+                }
+            }
+
+            // REQUÊTES UDP CHAT (Paquet HELLO ou Message texte)
+            if (FD_ISSET(game_room->chat_udp_socket, &readfds)) {
+                char buffer[512];
+                struct sockaddr_in client_addr;
+                socklen_t addr_len = sizeof(client_addr);
+                ssize_t bytes = recvfrom(game_room->chat_udp_socket, buffer, sizeof(buffer)-1, 0, (struct sockaddr*)&client_addr, &addr_len);
+                
+                if (bytes == sizeof(UdpHelloPacket)) {
+                    // C'est le paquet HELLO d'initialisation 
+                    UdpHelloPacket *hello = (UdpHelloPacket*)buffer;
+                    int index = gameroom_index_of_viewer(game_room, hello->user_id);
+                    if (index != -1) {
+                        ViewerInfo viewer;
+                        list_get(&game_room->viewers, &viewer, index);
+                        viewer.chat_udp_address = client_addr;
+                        viewer.chat_ready = true;
+                        list_set(&game_room->viewers, &viewer, index);
+                        LOG("Canal CHAT prêt pour le joueur %d", viewer.user_id);
+                    }
+                } else if (bytes > 0) {
+                    // C'est un vrai message donc on le diffuse à tout le monde.
+                    buffer[bytes] = '\0';
+                    broadcast_message(game_room, buffer);
+                }
+            }
+
+            // REQUÊTES UDP PLATEAU (Paquet HELLO uniquement)
+            if (FD_ISSET(game_room->board_udp_socket, &readfds)) {
+                UdpHelloPacket hello;
+                struct sockaddr_in client_addr;
+                socklen_t addr_len = sizeof(client_addr);
+                ssize_t bytes = recvfrom(game_room->board_udp_socket, &hello, sizeof(hello), 0, (struct sockaddr*)&client_addr, &addr_len);
+                
+                if (bytes == sizeof(UdpHelloPacket)) {
+                    int index = gameroom_index_of_viewer(game_room, hello.user_id);
+                    if (index != -1) {
+                        ViewerInfo viewer;
+                        list_get(&game_room->viewers, &viewer, index);
+                        viewer.board_udp_address = client_addr;
+                        viewer.board_ready = true;
+                        list_set(&game_room->viewers, &viewer, index);
+                        LOG("Canal PLATEAU prêt pour le joueur %d", viewer.user_id);
+                        
+                        // Sécurité : On envoie tout de suite l'état actuel de l'échiquier au joueur qui vient de se connecter
+                        sendto(game_room->board_udp_socket, game_room->board, sizeof(ChessBoard), 0, (struct sockaddr*)&client_addr, addr_len);
+                    }
+                }
+            }
+        }
+    }
+
+    LOG("GameRoom [%d] : Fin de la boucle de jeu TCP.", game_room->game_room_id);
+
+    return !game_room_terminated;
 }

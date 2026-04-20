@@ -28,21 +28,37 @@ void* ecouter_plateau_udp(void* arguments) {
     ChessBoard plateau_recu;
 
     while (*(args->partie_en_cours)) {
-        // On écoute le port UDP (bloquant jusqu'à réception d'un message)
         ssize_t bytes = recvfrom(args->udp_socket, &plateau_recu, sizeof(ChessBoard), 0, NULL, NULL);
         
         if (bytes == sizeof(ChessBoard)) {
-            // Si un nouveau plateau arrive on lock l'affichage
             pthread_mutex_lock(args->mutex_affichage);
-            
-            // On met à jour le plateau local en mémoire
             *(args->plateau) = plateau_recu;
             
-            printf("\n\n[!] L'adversaire a joué ! Mise à jour de l'échiquier :\n");
+            // Le \r\033[K permet d'effacer proprement ce que le joueur était en train de taper
+            printf("\r\033[K\n=== ÉCHIQUIER ===\n");
             board_print(args->plateau);
-            printf("\nÀ toi de jouer ! Coup (ex: e2e4) : ");
-            fflush(stdout); // Force l'affichage immédiat
             
+            // --- GESTION DE LA FIN DE PARTIE ET DU TOUR ---
+            GameState state = board_get_state(args->plateau);
+            
+            if (state != GAME_ONGOING) {
+                *(args->partie_en_cours) = false; // Signale à la boucle principale que c'est fini
+                
+                if (state == GAME_CHECKMATE) {
+                    Color gagnant = board_get_winner(args->plateau);
+                    printf("\nÉCHEC ET MAT ! Les %s ont gagné.\n", gagnant == COLOR_WHITE ? "Blancs" : "Noirs");
+                } else {
+                    printf("\nMATCH NUL (Égalité ou Pat).\n");
+                }
+                printf("-> Appuie sur Entrée pour quitter le salon...\n");
+            } else {
+                Color turn = board_get_turn(args->plateau);
+                printf("\n>> Tour des %s.\n", turn == COLOR_WHITE ? "BLANCS" : "NOIRS");
+                printf("Coup (ex: e2e4) ou 'quit' : ");
+            }
+            // ----------------------------------------------
+
+            fflush(stdout); 
             pthread_mutex_unlock(args->mutex_affichage);
         }
     }
@@ -170,7 +186,7 @@ void* ecouter_tchat_udp(void* arg) {
 }
 
 // La boucle principale du terminal de Tchat
-int lancer_client_tchat(const char* ip, int port, int user_id) {
+int lancer_client_tchat(const char* ip, int port, int user_id, const char* username) {
     int udp_sock = socket(AF_INET, SOCK_DGRAM, 0);
     struct sockaddr_in server_addr;
     memset(&server_addr, 0, sizeof(server_addr));
@@ -203,11 +219,9 @@ int lancer_client_tchat(const char* ip, int port, int user_id) {
         }
 
         // On formate le message pour que les autres sachent qui parle
-        snprintf(message_formate, sizeof(message_formate), "[Joueur %d] : %s", user_id, message);
-        
+        snprintf(message_formate, sizeof(message_formate), "[%s] : %s", username, message);        
         // On l'envoie au serveur, qui se chargera de le "broadcast" à tous les autres 
-        sendto(udp_sock, message_formate, strlen(message_formate), 0, (struct sockaddr*)&server_addr, sizeof(server_addr));
-    }
+        sendto(udp_sock, message_formate, strlen(message_formate), 0, (struct sockaddr*)&server_addr, sizeof(server_addr));    }
 
     pthread_cancel(thread);
     pthread_join(thread, NULL);
@@ -217,13 +231,14 @@ int lancer_client_tchat(const char* ip, int port, int user_id) {
 
 int main(int argc, char *argv[]) {
     // Check pour la fenêtre de tchat
-    if (argc == 5 && strcmp(argv[1], "--chat") == 0) {
+    if (argc >= 5 && strcmp(argv[1], "--chat") == 0) {
         char *chat_ip = argv[2];
         int chat_port = atoi(argv[3]);
         int user_id = atoi(argv[4]);
+        char *username = (argc == 6) ? argv[5] : "Joueur";
         
         // Lance le tchat et quitte le programme
-        return lancer_client_tchat(chat_ip, chat_port, user_id);
+        return lancer_client_tchat(chat_ip, chat_port, user_id, username);
     }
     // -----------------------------------------
     chessClient client;
@@ -364,7 +379,7 @@ int main(int argc, char *argv[]) {
                                         printf("\n=======================================================\n");
                                         printf("POUR REJOINDRE LE TCHAT :\n");
                                         printf("   Ouvre un autre terminal et copie-colle cette commande :\n");
-                                        printf("   ./build/client --chat %s %d %d\n", salon_ip, port_tchat, client.current_user_id);
+                                        printf("   ./build/client --chat %s %d %d \"%s\"\n", salon_ip, port_tchat, client.current_user_id, client.current_username);
                                         printf("=======================================================\n\n");
                                         
                                         // Initialisation UDP
@@ -403,13 +418,14 @@ int main(int argc, char *argv[]) {
 
                                         // Boucle principale de jeu
                                         while (partie_en_cours) {
-                                            pthread_mutex_lock(&mutex_affichage);
-                                            printf("\nÀ toi de jouer ! Coup (ex: e2e4) : ");
-                                            fflush(stdout);
-                                            pthread_mutex_unlock(&mutex_affichage);
-
+                                            // Le thread gère l'affichage, on se contente de lire le clavier
                                             fgets(coup_texte, sizeof(coup_texte), stdin);
                                             enlever_saut_ligne(coup_texte);
+
+                                            // Si le joueur a appuyé sur Entrée et que le thread a déclaré la fin :
+                                            if (!partie_en_cours) {
+                                                break;
+                                            }
 
                                             if (strcmp(coup_texte, "quit") == 0 || strcmp(coup_texte, "quitter") == 0) {
                                                 printf("Tu as quitté la partie.\n");
@@ -421,7 +437,6 @@ int main(int argc, char *argv[]) {
                                             if (est_format_coup_valide(coup_texte)) {
                                                 Move move_a_envoyer;
                                                 
-                                                // On verrouille pendant qu'on lit l'état du plateau pour construire le coup
                                                 pthread_mutex_lock(&mutex_affichage);
                                                 bool coup_construit = construire_move_depuis_texte(&plateau_local, coup_texte, &move_a_envoyer);
                                                 pthread_mutex_unlock(&mutex_affichage);
@@ -434,20 +449,22 @@ int main(int argc, char *argv[]) {
                                                     
                                                     chessResponse move_res;
                                                     if (send_request_and_get_response(&salon_client, &move_req, &move_res)) {
-                                                        if (move_res.content.move_piece_content.success) {
-                                                            // Le serveur a validé 
-                                                            // Pas besoin de l'afficher ici : le serveur va le "broadcast" via UDP
-                                                            // et le thread va le capter et l'afficher dans une fraction de seconde
-                                                            printf("[+] Coup validé par le serveur ! Attente de la synchronisation...\n");
-                                                        } else {
-                                                            printf("[-] Coup refusé (Raison: %d)\n", move_res.content.move_piece_content.move_response);
+                                                        if (!move_res.content.move_piece_content.success) {
+                                                            // On affiche l'erreur si le coup est refusé par le serveur
+                                                            if (move_res.content.move_piece_content.move_response == 3) {
+                                                                printf("[-] Coup refusé : Ce n'est pas ton tour (ou tes pièces) !\nCoup : ");
+                                                            } else {
+                                                                printf("[-] Coup refusé (Raison: %d)\nCoup : ", move_res.content.move_piece_content.move_response);
+                                                            }
+                                                            fflush(stdout);
                                                         }
                                                     } else {
                                                         printf("[-] Erreur de communication avec le salon.\n");
                                                     }
                                                 }
-                                            } else {
-                                                printf("/!\\ Format invalide. (ex: 'e2e4').\n");
+                                            } else if (strlen(coup_texte) > 0) {
+                                                printf("/!\\ Format invalide. (ex: 'e2e4').\nCoup : ");
+                                                fflush(stdout);
                                             }
                                         }
 
@@ -534,7 +551,7 @@ int main(int argc, char *argv[]) {
                                         printf("\n=======================================================\n");
                                         printf("POUR REJOINDRE LE TCHAT :\n");
                                         printf("   Ouvre un autre terminal et copie-colle cette commande :\n");
-                                        printf("   ./build/client --chat %s %d %d\n", salon_ip, port_tchat, client.current_user_id);
+                                        printf("   ./build/client --chat %s %d %d\n", salon_ip, port_tchat, client.current_user_id, client.current_username);
                                         printf("=======================================================\n\n");
                                         
                                         // Initialisation UDP

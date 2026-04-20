@@ -11,6 +11,9 @@ typedef enum {
     RES_REGISTER,
     RES_JOIN_MATCHMAKING,
     RES_GET_ASSIGNED_GAME,
+
+    // Worker
+    RES_CREATE_GAMEROOM,
     RES_DECLARE_WORKER,
     RES_DECLARE_END_GAME,
     RES_GET_CHESS_HISTORY,
@@ -49,6 +52,15 @@ typedef struct  {
     bool success;
     struct sockaddr_storage game_room_address;
 } getAssignedGameResponseContent;
+
+// ------------------------------------------------------
+// -------------------- Worker -------------------------
+// ------------------------------------------------------
+
+typedef struct {
+    bool success;
+    struct sockaddr_in gameroom_address;
+} createGameRoomResponseContent;
 
 typedef struct {
     bool success;
@@ -114,6 +126,7 @@ typedef union {
     loginResponseContent login_content;
     joinMatchmakingResponseContent join_matchmaking_content;
     getAssignedGameResponseContent get_assigned_game_content;
+    createGameRoomResponseContent create_game_content;
     declareWorkerResponseContent declare_worker_content;
     getChessHistoryResponseContent get_chess_history_content;
     getCurrentGamesResponseContent get_current_games_content;

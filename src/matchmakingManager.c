@@ -139,13 +139,10 @@ static bool list_remove_player_by_id(List *l, int target_id, PlayerInfo *out_pla
     return false;
 }
 
-static void start_game(MatchmakingManager *mm, PlayerInfo user1, PlayerInfo user2, int pool_id, PoolType pool_type) {
-    LOG("Starting game between %s and %s", user1.username, user2.username);
-    //TODO lancement partie sur un worker
-    //Si réussite
+static void start_game(MatchmakingManager *mm, PlayerInfo user1, PlayerInfo user2){
+    LOG("Lancement d'une partie entre %s et %s", user1.username, user2.username);
+
     Game new_game = {0};
-    new_game.pool_id = pool_id;
-    new_game.pool_type = pool_type;
     new_game.id = game_registry_get_next_id(mm->game_registry);
     new_game.white_id = user1.id;
     size_t max_len = sizeof(user1.username) - 1;
@@ -156,9 +153,15 @@ static void start_game(MatchmakingManager *mm, PlayerInfo user1, PlayerInfo user
     strncpy(new_game.black_username, user2.username, max_len);
     new_game.black_username[max_len] = '\0';
 
-    //memcpy(&new_game.game_room_address, &worker_addr, sizeof(struct sockaddr_storage));
+    if (!worker_manager_start_game(mm->worker_manager, &new_game)) {
+        LOG("Impossible de lancer la partie %d: aucun worker disponible ou erreur réseau", new_game.id);
+        return;
+    }
 
-    game_registry_add_game(mm->game_registry, new_game);
+    if (!game_registry_add_game(mm->game_registry, new_game)) {
+        LOG("Impossible d'enregistrer la partie %d dans le registre", new_game.id);
+    }
+
 }
 
 bool matchmaking_manager_add_player(MatchmakingManager *mm, PlayerInfo player, int pool_id) {
@@ -197,7 +200,7 @@ bool matchmaking_manager_add_player(MatchmakingManager *mm, PlayerInfo player, i
             list_pop(&target_pool->active_players, &p1, 0);
             list_pop(&target_pool->active_players, &p2, 0);
 
-            start_game(mm, p1, p2, pool_id, target_pool->type);
+            start_game(mm, p1, p2);
         }
     }
 
@@ -205,6 +208,7 @@ bool matchmaking_manager_add_player(MatchmakingManager *mm, PlayerInfo player, i
     pthread_mutex_unlock(&mm->mutex_pools);
     
     return success;
+
 }
 
 bool matchmaking_manager_add_winner(MatchmakingManager *mm, int user_id, int pool_id){

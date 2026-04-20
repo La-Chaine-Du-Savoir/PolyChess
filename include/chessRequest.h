@@ -3,6 +3,7 @@
 #include "chessBoard.h"
 #include "poolType.h"
 #include "chessHistory.h"
+#include "gameRegistry.h"
 
 typedef enum {
     // Serveur
@@ -10,7 +11,10 @@ typedef enum {
     REQ_LOGIN,
     REQ_JOIN_MATCHMAKING,
     REQ_GET_ASSIGNED_GAME,
+
+    // Worker
     REQ_DECLARE_WORKER,
+    REQ_CREATE_ROOM,
     REQ_DECLARE_END_GAME,
     REQ_GET_CHESS_HISTORY,
     REQ_GET_CURRENT_GAMES,
@@ -49,7 +53,17 @@ typedef struct {
     int user_id;
 } getAssignedGameRequestContent;
 
+// ------------------------------------------------------
+// -------------------- Worker -------------------------
+// ------------------------------------------------------
+
+
 typedef struct {
+    Game game_info;
+} createGameRoomRequestContent;
+
+typedef struct {
+    int listen_port;
 } declareWorkerRequestContent;
 
 typedef enum {
@@ -101,7 +115,7 @@ typedef struct
 } movePieceRequestContent;
 
 typedef enum {
-    WORKER_FAILURE,
+    GAMEROOM_FAILURE,
     PLAYER_NOT_CONNECTED,
     GAME_FINISHED,
 } GameRoomTerminationType;
@@ -117,6 +131,7 @@ typedef union {
     loginRequestContent login_content;
     joinMatchmakingRequestContent join_matchmaking_content;
     getAssignedGameRequestContent get_assigned_game_content;
+    createGameRoomRequestContent create_game_room_request_content;
     declareWorkerRequestContent declare_worker_content;
     declareEndGameRequestContent declare_end_game_content;
     getChessHistoryRequestContent get_chess_history_content;
@@ -124,6 +139,7 @@ typedef union {
     joinGameRoomRequestContent join_game_content;
     abandonGameRequestContent abandon_game_content;
     leaveGameRoomRequestContent leave_game_content;
+    terminateGameRoomRequestContent terminate_game_room_request_content;
     movePieceRequestContent move_piece_content;
     getUserInfoRequestContent get_user_info_content;
 }chessRequestContent;
