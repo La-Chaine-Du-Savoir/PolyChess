@@ -8,11 +8,7 @@
 #include "chessBoard.h"
 #include <unistd.h>
 #include <pthread.h>
-
-// structure attendue par gameRoom.c pour valider le port UDP
-typedef struct {
-    int user_id;
-} UdpHelloPacket;
+#include "gameroomUdpPackets.h"
 
 // Les arguments que l'on va passer au thread d'écoute
 typedef struct {
@@ -391,7 +387,7 @@ int main(int argc, char *argv[]) {
                                         inet_pton(AF_INET, salon_ip, &server_board_addr.sin_addr);
 
                                         // Envoi du paquet HELLO pour ouvrir le canal NAT côté serveur
-                                        UdpHelloPacket hello_pkt = { .user_id = client.current_user_id };
+                                        UdpHelloPacket hello_pkt = { .type = UDP_TYPE_HELLO, .user_id = client.current_user_id };
                                         sendto(udp_sock, &hello_pkt, sizeof(hello_pkt), 0, 
                                                (struct sockaddr*)&server_board_addr, sizeof(server_board_addr));
                                         printf("[ ] Paquet HELLO envoyé sur le canal UDP du plateau.\n");
@@ -551,7 +547,7 @@ int main(int argc, char *argv[]) {
                                         printf("\n=======================================================\n");
                                         printf("POUR REJOINDRE LE TCHAT :\n");
                                         printf("   Ouvre un autre terminal et copie-colle cette commande :\n");
-                                        printf("   ./build/client --chat %s %d %d\n", salon_ip, port_tchat, client.current_user_id, client.current_username);
+                                        printf("   ./build/client --chat %s %d %d %s\n", salon_ip, port_tchat, client.current_user_id, client.current_username);
                                         printf("=======================================================\n\n");
                                         
                                         // Initialisation UDP
@@ -563,7 +559,7 @@ int main(int argc, char *argv[]) {
                                         inet_pton(AF_INET, salon_ip, &server_board_addr.sin_addr);
 
                                         // Envoi du paquet HELLO pour ouvrir le canal NAT côté serveur
-                                        UdpHelloPacket hello_pkt = { .user_id = client.current_user_id };
+                                        UdpHelloPacket hello_pkt = { .type = UDP_TYPE_HELLO, .user_id = client.current_user_id };
                                         sendto(udp_sock, &hello_pkt, sizeof(hello_pkt), 0, 
                                                (struct sockaddr*)&server_board_addr, sizeof(server_board_addr));
                                         printf("[ ] Paquet HELLO envoyé sur le canal UDP du plateau.\n");

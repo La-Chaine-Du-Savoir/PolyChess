@@ -315,10 +315,8 @@ static void handle_join_game_room(GameRoom *game_room, const joinGameRoomRequest
         res->content.join_game_content.chat_udp_port = ntohs(game_room->chat_broadcast_addr.sin_port);
         res->content.join_game_content.board_udp_port = ntohs(game_room->board_broadcast_addr.sin_port);
 
-        LOG("Joueur %d a rejoint. Ports assignés -> ChatUDP:%d, BoardUDP:%d",
-            data->user_id,
-            res->content.join_game_content.chat_udp_port,
-            res->content.join_game_content.board_udp_port);
+        LOG("Joueur %d a rejoint.",
+            data->user_id);
 
     }
     res->type = RES_JOIN_GAME_ROOM;
@@ -428,7 +426,7 @@ static void handle_unsuported_action(chessResponse *res) {
 }
 
 void gameroom_process_request(GameRoom *game_room, const chessRequest *req, chessResponse *res) {
-    LOG("Processing %s request", request_type_to_string(req->type));
+    LOG("Processing %d : %s request", req->type, request_type_to_string(req->type));
 
     memset(res, 0, sizeof(chessResponse));
 

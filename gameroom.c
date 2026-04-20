@@ -115,9 +115,8 @@ void* udp_board_thread_func(void* arg) {
 
 int main(int argc, char *argv[]) {
     // Vérification du nombre d'arguments
-    // argv[0] = "worker_gameroom", argv[1] = room_id, argv[2] = white_id, etc.
-    if (argc < 5) {
-        fprintf(stderr, "Usage: %s <room_id> <white_id> <black_id> <init_pipe_fd>\n", argv[0]);
+    if (argc < 6) {
+        fprintf(stderr, "Usage: %s <room_id> <white_id> <black_id> <init_pipe_fd> <ipc_pipe_fd>\n", argv[0]);
         return EXIT_FAILURE;
     }
 
@@ -128,70 +127,68 @@ int main(int argc, char *argv[]) {
     int init_pipe_fd = atoi(argv[4]);
     int ipc_pipe_fd = atoi(argv[5]);
 
-    LOG("GameRoom [%d] binaire démarré (White: %d, Black: %d)", room_id, white_id, black_id);
+    LOG("ETAPE 1 : GameRoom [%d] binaire démarré (White: %d, Black: %d)", room_id, white_id, black_id);
 
     // Initialisation
     GameRoom game_room;
+    LOG("ETAPE 2 : Appel de gameroom_init()...");
     gameroom_init(&game_room, white_id, black_id);
     game_room.game_room_id = room_id;
 
-    // Récupération de l'adresse (celle avec les ports générés)
+    LOG("ETAPE 3 : gameroom_init() a survécu ! Extraction de l'adresse...");
     struct sockaddr_in gameroom_addr = game_room.address;
 
-    // Envoi de l'adresse au Worker père via le pipe hérité
+    LOG("ETAPE 4 : Envoi des données dans le pipe FD %d...", init_pipe_fd);
     ssize_t bytes_written = write(init_pipe_fd, &gameroom_addr, sizeof(gameroom_addr));
+
+    LOG("ETAPE 5 : Bytes écrits : %zd / %zu", bytes_written, sizeof(gameroom_addr));
     close(init_pipe_fd);
 
     if (bytes_written != sizeof(gameroom_addr)) {
+        LOG("ERREUR FATALE : Échec de l'écriture dans le pipe.");
         gameroom_terminate(&game_room);
         return EXIT_FAILURE;
     }
 
     bool game_finished = false;
 
-    // Phase de Lobby (Bloque jusqu'à 2 joueurs ou Timeout)
+    LOG("ETAPE 6 : Attente des joueurs (Phase Lobby)...");
     if (gameroom_wait_for_players(&game_room)) {
 
-        LOG("GameRoom [%d] : Lancement des threads UDP...", room_id);
-
-        // Lancement des threads de diffusion
+        LOG("ETAPE 6.1 : Les joueurs sont là. Lancement des threads UDP...");
         pthread_t chat_tid, board_tid;
         if (pthread_create(&chat_tid, NULL, udp_chat_thread_func, &game_room) != 0) {
-            LOG("Erreur fatale: Impossible de lancer le thread Chat");
+            LOG("ERREUR FATALE : Impossible de lancer le thread Chat");
         }
-
         if (pthread_create(&board_tid, NULL, udp_board_thread_func, &game_room) != 0) {
-            LOG("Erreur fatale: Impossible de lancer le thread Board");
+            LOG("ERREUR FATALE : Impossible de lancer le thread Board");
         }
 
+        LOG("ETAPE 6.2 : Lancement de la boucle de jeu TCP (gameroom_run)...");
         game_finished = gameroom_run(&game_room);
 
-        LOG("Attente de la fermeture des canaux UDP...");
+        LOG("ETAPE 6.3 : Fin TCP. Attente de la fermeture des canaux UDP...");
         pthread_join(chat_tid, NULL);
         pthread_join(board_tid, NULL);
         LOG("Canaux UDP fermés.");
     }
 
-
+    LOG("ETAPE 7 : Fin de partie. Préparation du rapport IPC...");
     terminateGameRoomRequestContent final_report;
     final_report.game_id = room_id;
 
-    // Boucle de jeu
-    if (game_finished)
-    {
+    if (game_finished) {
         final_report.termination_type = GAME_FINISHED;
         final_report.winner_id = game_room.winner_id;
-    }
-    else
-    {
+    } else {
         final_report.termination_type = game_room.player_connected_counter < 2 ? PLAYER_NOT_CONNECTED : GAMEROOM_FAILURE;
         final_report.winner_id = -1;
     }
 
-    // On glisse le rapport dans le tuyau vers le Worker
     write(ipc_pipe_fd, &final_report, sizeof(terminateGameRoomRequestContent));
     close(ipc_pipe_fd);
 
     gameroom_terminate(&game_room);
+    LOG("ETAPE 8 : Fermeture propre de la GameRoom.");
     return EXIT_SUCCESS;
 }
