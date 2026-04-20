@@ -5,6 +5,7 @@
 #include <netinet/in.h>
 #include <stdbool.h>
 #include <pthread.h>
+#include "gameRegistry.h"
 
 /**
  * @struct WorkerManager
@@ -13,6 +14,7 @@
 typedef struct {
     List worker_list;    // Tableau dynamique des adresses de workers
     int schedulerIndex;    // Index du prochain worker à solliciter
+    int socket_fd;         // Socket TCP de communication avec les workers
     pthread_mutex_t mutex; // Mutex permettant le multithreading
 } WorkerManager;
 
@@ -72,6 +74,9 @@ bool worker_manager_get(WorkerManager *wm, int index, struct sockaddr_storage *o
  * @param wm Pointeur vers le manager à détruire.
  */
 void worker_manager_free(WorkerManager *wm);
+
+
+bool worker_manager_start_game(WorkerManager *wm, Game *game);
 
 /**
  * @brief Assigne un worker disponible et prépare le lancement d'une partie.
