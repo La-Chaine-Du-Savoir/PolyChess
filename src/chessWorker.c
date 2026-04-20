@@ -270,7 +270,7 @@ static void handle_create_gameroom(chessWorker *cw, const createGameRoomRequestC
         snprintf(str_ipc_pipe, sizeof(str_ipc_pipe), "%d", cw->ipc_pipe[1]);
 
         char *args[] = {
-            "./gameroom",
+            "./build/gameroom",
             str_room_id,
             str_white_id,
             str_black_id,
@@ -294,13 +294,11 @@ static void handle_create_gameroom(chessWorker *cw, const createGameRoomRequestC
         close(pipefd[0]);
 
         if (bytes_read == sizeof(gameroom_addr)) {
-            pthread_mutex_lock(&cw->gameroom_manager.mutex);
             GameRoomInfo game_room_info = {
                 .game_room_id = room_id,
                 .pid = pid
             };
             gameroom_manager_add_gameroom(&cw->gameroom_manager, &game_room_info);
-            pthread_mutex_unlock(&cw->gameroom_manager.mutex);
 
             res->type = RES_CREATE_GAMEROOM;
             res->content.create_game_content.success = true;

@@ -4,6 +4,7 @@
 #include <stdbool.h> 
 #include <time.h>
 #include <pthread.h>
+#include "poolType.h"
 #include "workerManager.h"
 #include "storageManager.h"
 #include "gameRegistry.h"
@@ -15,14 +16,6 @@ typedef struct {
     int id;
     char username[30];
 } PlayerInfo;
-
-/**
- * @brief Définit les différents types de règles de matchmaking.
- */
-typedef enum {
-    POOL_OPEN,
-    POOL_TOURNAMENT
-} PoolType;
 
 /**
  * @brief État actuel du cycle de vie d'une pool.

@@ -18,7 +18,7 @@ typedef struct {
     struct sockaddr_in address;
 } chessServer;
 
-bool chess_server_init(chessServer *cs, int port, char * user_storage_path);
+bool chess_server_init(chessServer *cs, int port, char * user_storage_path, char * history_storage_path);
 
 /**
  * Attend une connexion client et lit la requête entrante.

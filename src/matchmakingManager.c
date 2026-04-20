@@ -15,13 +15,13 @@ bool matchmaking_manager_init(MatchmakingManager *mm, WorkerManager *wm, GameReg
     mm->next_pool_id = 1;
 
     if (pthread_mutex_init(&mm->mutex_next_id, NULL) != 0) {
-        LOG("erreur : échec init mutex_next_id");
+        LOG("error: failed to initialize mutex_next_id");
         list_free(&mm->pools);
         return false;
     }
 
     if (pthread_mutex_init(&mm->mutex_pools, NULL) != 0) {
-        LOG("erreur : échec init mutex_pools");
+        LOG("error: failed to initialize mutex_pools");
         list_free(&mm->pools);
         pthread_mutex_destroy(&mm->mutex_next_id);
         return false;
@@ -161,6 +161,7 @@ static void start_game(MatchmakingManager *mm, PlayerInfo user1, PlayerInfo user
     if (!game_registry_add_game(mm->game_registry, new_game)) {
         LOG("Impossible d'enregistrer la partie %d dans le registre", new_game.id);
     }
+
 }
 
 bool matchmaking_manager_add_player(MatchmakingManager *mm, PlayerInfo player, int pool_id) {
@@ -207,6 +208,7 @@ bool matchmaking_manager_add_player(MatchmakingManager *mm, PlayerInfo player, i
     pthread_mutex_unlock(&mm->mutex_pools);
     
     return success;
+
 }
 
 bool matchmaking_manager_add_winner(MatchmakingManager *mm, int user_id, int pool_id){

@@ -44,6 +44,12 @@ void gameroom_udp_socket_init(int *udp_socket, struct sockaddr_in *udp_address, 
 }
 
 void gameroom_init(GameRoom *game_room, int white_player_id, int black_player_id) {
+    memset(game_room, 0, sizeof(GameRoom));
+    game_room->board = malloc(sizeof(ChessBoard));
+    if (game_room->board == NULL) {
+        LOG("ERREUR FATALE : Allocation mémoire du plateau échouée !");
+        exit(EXIT_FAILURE);
+    }
     board_setup_classic(game_room->board);
     game_room->white_player_id = white_player_id;
     game_room->black_player_id = black_player_id;
@@ -51,11 +57,17 @@ void gameroom_init(GameRoom *game_room, int white_player_id, int black_player_id
 
     game_room->is_running = false;
     game_room->player_connected_counter = 0;
-    list_init(&game_room->viewers, sizeof(ViewerInfo));
-
+    // Liste dynamique des joueurs / spectateurs
+    if (!list_init(&game_room->viewers, sizeof(ViewerInfo))) {
+        LOG("ERREUR FATALE : Initialisation de la liste viewers échouée !");
+        exit(EXIT_FAILURE);
+    }
     CHECK(pthread_mutex_init(&game_room->mutex, NULL), "Gameroom mutex init failed");
 
     // Initilisation des sockets
+    game_room->player_connected_counter = 0;
+
+    // Sockets TCP et UDP
     gameroom_socket_init(game_room);
     gameroom_udp_socket_init(&game_room->chat_udp_socket, &game_room->chat_broadcast_addr, "Chat UDP socket creation failed");
     gameroom_udp_socket_init(&game_room->board_udp_socket, &game_room->board_broadcast_addr, "Board UDP socket creation failed");
@@ -67,6 +79,12 @@ void gameroom_terminate(GameRoom *game_room) {
     if(game_room->socket > -1) CHECK(close(game_room->socket), "gameroom socket closing failed");
     if(game_room->chat_udp_socket > -1) CHECK(close(game_room->chat_udp_socket),"gameroom chat UDP socket closing failed");
     if(game_room->board_udp_socket > -1) CHECK(close(game_room->board_udp_socket),"gameroom board UDP socket closing failed");
+
+    // Nettoyage de la mémoire qu'on a allouée dans le init
+    if (game_room->board != NULL) {
+        free(game_room->board);
+        game_room->board = NULL;
+    }
 }
 
 bool gameroom_add_viewer(GameRoom* game_room, const int* viewer_id) {
@@ -343,17 +361,36 @@ static void check_game_state(GameRoom *game_room) {
 }
 
 static void handle_move_piece(GameRoom *game_room, const movePieceRequestContent *data, chessResponse *res) {
+    // Initialisation par défaut de la réponse
     res->type = RES_MOVE_PIECE;
     res->content.move_piece_content.success = false;
     res->content.move_piece_content.move_response = BAD_MOVE;
-    if (board_piece_has_moves(game_room->board,data->move.from)) {
+
+    pthread_mutex_lock(&game_room->mutex);
+
+    Color current_turn = board_get_turn(game_room->board);
+
+    // Vérification de l'identité du joueur selon le tour
+    if ((current_turn == COLOR_WHITE && data->user_id != game_room->white_player_id) ||
+        (current_turn == COLOR_BLACK && data->user_id != game_room->black_player_id)) {
+
+        res->content.move_piece_content.move_response = BAD_PLAYER;
+
+        pthread_mutex_unlock(&game_room->mutex);
+        return;
+    }
+    // -----------------------------------
+
+    // Logique de mouvement
+    if (board_piece_has_moves(game_room->board, data->move.from)) {
         if (board_is_valid_move(game_room->board, &data->move)) {
-            pthread_mutex_lock(&game_room->mutex);
+
             switch (board_apply_move(game_room->board, &data->move)) {
                 case 1:
                     res->content.move_piece_content.success = true;
                     res->content.move_piece_content.move_response = MOVE_PLAYED;
-                    // On envoie manuellement le plateau après chaque coup en plus de la routine
+
+                    // On envoie manuellement le plateau après chaque coup en plus de la routine UDP
                     broadcast_board(game_room);
                     check_game_state(game_room);
                     break;
@@ -365,11 +402,13 @@ static void handle_move_piece(GameRoom *game_room, const movePieceRequestContent
                     break;
             }
         }
-        pthread_mutex_unlock(&game_room->mutex);
     }
     else {
         res->content.move_piece_content.move_response = NO_MOVE;
     }
+
+    // FIN DE LA SECTION CRITIQUE
+    pthread_mutex_unlock(&game_room->mutex);
 }
 
 static void handle_bad_request(chessResponse *res) {

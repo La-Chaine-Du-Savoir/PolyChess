@@ -70,7 +70,7 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    chess_server_init(&server, port, "users.data");
+    chess_server_init(&server, port, "users.data", "histories.data");
 
     printf("Serveur d'échecs initialisé.\n");
     printf("Écoute sur l'adresse : %s\n", inet_ntoa(server.address.sin_addr));
