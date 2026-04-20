@@ -170,17 +170,17 @@ bool construire_move_depuis_texte(const ChessBoard* plateau_local, const char* c
 // Le thread qui écoute les messages des autres joueurs
 void* ecouter_tchat_udp(void* arg) {
     int sock = *(int*)arg;
-    char buffer[512];
+    UdpChatPacket paquet_recu;
 
     while (1) {
         // Attend un message UDP
-        ssize_t bytes = recvfrom(sock, buffer, sizeof(buffer) - 1, 0, NULL, NULL);
-        if (bytes > 0) {
-            buffer[bytes] = '\0'; // On s'assure que c'est une chaîne valide
+        ssize_t bytes = recvfrom(sock, &paquet_recu, sizeof(UdpChatPacket), 0, NULL, NULL);
+        if (bytes == sizeof(UdpChatPacket) && paquet_recu.type == UDP_TYPE_CHAT_MSG) {
+            paquet_recu.text[sizeof(paquet_recu.text) - 1] = '\0'; // On s'assure que c'est une chaîne valide
             
             // "\r\033[K" efface la ligne actuelle (le "> " du joueur)
             // pour afficher le message reçu proprement, puis remet le "> " en dessous
-            printf("\r\033[K%s\n> ", buffer);
+            printf("\r\033[K%s\n> ", paquet_recu.text);
             fflush(stdout);
         }
     }
@@ -197,7 +197,7 @@ int lancer_client_tchat(const char* ip, int port, int user_id, const char* usern
     inet_pton(AF_INET, ip, &server_addr.sin_addr);
 
     // Envoi du paquet HELLO pour ouvrir le canal UDP
-    UdpHelloPacket hello_pkt = { .user_id = user_id };
+    UdpHelloPacket hello_pkt = { .type = UDP_TYPE_HELLO, .user_id = user_id };
     sendto(udp_sock, &hello_pkt, sizeof(hello_pkt), 0, (struct sockaddr*)&server_addr, sizeof(server_addr));
 
     // Lancement du thread d'écoute
@@ -208,7 +208,6 @@ int lancer_client_tchat(const char* ip, int port, int user_id, const char* usern
     printf("Tu es connecté ! Tape ton message et fais Entrée. (Tape 'quit' pour quitter)\n\n");
 
     char message[256];
-    char message_formate[512];
 
     // Boucle de saisie du joueur
     while (1) {
@@ -220,10 +219,14 @@ int lancer_client_tchat(const char* ip, int port, int user_id, const char* usern
             break;
         }
 
+        UdpChatPacket chat_pkt;
+        chat_pkt.type = UDP_TYPE_CHAT_MSG;
+        chat_pkt.sender_id = user_id;
+
         // On formate le message pour que les autres sachent qui parle
-        snprintf(message_formate, sizeof(message_formate), "[%s] : %s", username, message);        
+        snprintf(chat_pkt.text, sizeof(chat_pkt.text), "[%s] : %s", username, message);
         // On l'envoie au serveur, qui se chargera de le "broadcast" à tous les autres 
-        sendto(udp_sock, message_formate, strlen(message_formate), 0, (struct sockaddr*)&server_addr, sizeof(server_addr));    }
+        sendto(udp_sock, &chat_pkt, sizeof(UdpChatPacket), 0, (struct sockaddr*)&server_addr, sizeof(server_addr));    }
 
     pthread_cancel(thread);
     pthread_join(thread, NULL);
