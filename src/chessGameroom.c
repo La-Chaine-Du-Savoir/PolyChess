@@ -219,12 +219,13 @@ void gameroom_register_udp_client(GameRoom *game_room, int user_id, struct socka
             viewer.board_udp_address = *client_addr;
             viewer.board_ready = true;
             LOG("Canal PLATEAU prêt pour le joueur %d", user_id);
-            UdpBoardPacket init_packet;
-            init_packet.hash = calculate_board_hash(game_room->board);
-            init_packet.board = *game_room->board;
+            UdpBoardChannelPacket init_packet = {0};
+            init_packet.type = UDP_TYPE_BOARD_PACKET;
+            init_packet.payload.board_state.hash = calculate_board_hash(game_room->board);
+            init_packet.payload.board_state.board = *game_room->board;
             sendto(game_room->board_udp_socket,
                        &init_packet,
-                       sizeof(UdpBoardPacket),
+                       sizeof(UdpBoardChannelPacket),
                        0,
                        (struct sockaddr*)&viewer.board_udp_address,
                        sizeof(viewer.board_udp_address));
@@ -276,10 +277,15 @@ void gameroom_broadcast_board_packet_nolock(GameRoom *game_room)
 {
     if (game_room == NULL || game_room->board == NULL) return;
 
-    UdpBoardPacket packet;
-    packet.hash = calculate_board_hash(game_room->board);
-    packet.board = *game_room->board;
-    size_t data_size = sizeof(UdpBoardPacket);
+    UdpBoardPayload payload;
+    payload.hash = calculate_board_hash(game_room->board);
+    payload.board = *game_room->board;
+
+    UdpBoardChannelPacket packet = {0};
+    packet.type = UDP_TYPE_BOARD_PACKET;
+    packet.payload.board_state = payload;
+
+    size_t data_size = sizeof(packet);
 
     List *l = &game_room->viewers;
     ViewerInfo viewer;
@@ -333,22 +339,64 @@ static void handle_join_game_room(GameRoom *game_room, const joinGameRoomRequest
     res->type = RES_JOIN_GAME_ROOM;
 }
 
+static void gameroom_broadcast_abandon_packet(GameRoom *game_room, int quitter_id, Color quitter_color) {
+    if (game_room == NULL) return;
+
+    UdpAbandonPayload payload;
+    payload.quitter_id = quitter_id;
+    payload.quitter_color = quitter_color;
+
+    UdpBoardChannelPacket packet = {0};
+    packet.type = UDP_TYPE_SERVER_ABANDON;
+    packet.payload.abandon_payload = payload;
+
+    pthread_mutex_lock(&game_room->mutex);
+
+    List *l = &game_room->viewers;
+    ViewerInfo viewer;
+
+    for (size_t i = 0; i < l->length; i++) {
+        if (list_get(l, &viewer, (int)i)) {
+            if (viewer.board_ready) {
+                sendto(game_room->board_udp_socket,
+                       &packet,
+                       sizeof(UdpBoardChannelPacket),
+                       0,
+                       (struct sockaddr *)&viewer.board_udp_address,
+                       sizeof(viewer.board_udp_address));
+            }
+        }
+    }
+
+    pthread_mutex_unlock(&game_room->mutex);
+}
+
 static void handle_abandon_game(GameRoom *game_room, const abandonGameRequestContent *data, chessResponse *res)
 {
+    pthread_mutex_lock(&game_room->mutex);
+    Color quitter_color;
     if (data->user_id == game_room->white_player_id) {
         game_room->winner_id = game_room->black_player_id;
+        quitter_color = COLOR_WHITE;
     }
     else if (data->user_id == game_room->black_player_id) {
         game_room->winner_id = game_room->white_player_id;
+        quitter_color = COLOR_BLACK;
     }
     else {
         LOG("Avertissement : Le spectateur %d a essayé d'abandonner.", data->user_id);
         res->type = RES_BAD_REQUEST;
+        pthread_mutex_unlock(&game_room->mutex);
         return;
     }
 
+    game_room->is_running = false;
+    pthread_mutex_unlock(&game_room->mutex);
+    gameroom_broadcast_abandon_packet(game_room, data->user_id, quitter_color);
+
     res->type = RES_ABANDON_GAME;
     res->content.abandon_game_content.success = true;
+
 }
 
 static void handle_leave_game_room(GameRoom *game_room, const leaveGameRoomRequestContent *data, chessResponse *res)
