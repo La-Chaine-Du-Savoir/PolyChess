@@ -53,9 +53,10 @@ static void* worker_reaper_thread_func(void* arg) {
                 chessRequest req;
                 chessResponse res;
                 memset(&req, 0, sizeof(chessRequest));
-                req.type = REQ_TERMINATE_GAME_ROOM;
-                req.content.terminate_game_room_request_content.game_id = room_id;
-                req.content.terminate_game_room_request_content.termination_type = GAMEROOM_FAILURE;
+                req.type = REQ_DECLARE_END_GAME;
+                req.content.declare_end_game_content.game_id = room_id;
+                req.content.declare_end_game_content.history.result = CANCELED;
+                req.content.declare_end_game_content.winner_id = -1;
 
                 if (!chess_worker_send_to_server(cw, &req, &res)) {
                     LOG("Impossible de prévenir le serveur principal du crash de la salle.");
@@ -71,20 +72,20 @@ static void* worker_reaper_thread_func(void* arg) {
  */
 static void* worker_reports_thread_func(void* arg) {
     chessWorker* cw = (chessWorker*)arg;
-    terminateGameRoomRequestContent report;
+    declareEndGameRequestContent report;
 
     LOG("Thread IPC démarré. En attente des rapports de GameRooms...");
 
-    while (read(cw->ipc_pipe[0], &report, sizeof(terminateGameRoomRequestContent)) > 0) {
+    while (read(cw->game_report_pipe[0], &report, sizeof(declareEndGameRequestContent)) > 0) {
         LOG("Rapport IPC reçu de la GameRoom [%d]. Raison: %d, Gagnant: %d",
-            report.game_id, report.termination_type, report.winner_id);
+            report.game_id, report.history.result, report.winner_id);
 
         chessRequest req;
         chessResponse res;
         memset(&req, 0, sizeof(chessRequest));
 
-        req.type = REQ_TERMINATE_GAME_ROOM;
-        req.content.terminate_game_room_request_content = report;
+        req.type = REQ_DECLARE_END_GAME;
+        req.content.declare_end_game_content = report;
 
         // On envoie au serveur avec notre fonction générique (qui s'occupe de l'ouverture/fermeture TCP)
         if (!chess_worker_send_to_server(cw, &req, &res)) {
