@@ -395,13 +395,14 @@ bool is_square_attacked(const ChessBoard* b, Vector2 target, Color def_color) {
         bool end = false;
         while (board_is_valid_pos(cur) && !end) {
             ChessPiece p = b->board[board_vec_to_idx(cur)];
-            if (p.type != PIECE_NONE && p.color == opp_color) {
-                // Vérifie si la pièce ennemie peut attaquer dans cette direction et à cette distance
-                if (i < 4 && (p.type == PIECE_ROOK || p.type == PIECE_QUEEN)) return true;
-                if (i >= 4 && (p.type == PIECE_BISHOP || p.type == PIECE_QUEEN)) return true;
-                if (step == 1 && p.type == PIECE_KING) return true;
-                if (step == 1 && i >= 4 && p.type == PIECE_PAWN && dy[i] == p_dir) return true;
-                end = true; // Pièce rencontrée non dangereuse fin de la recherche dans cette direction
+            if (p.type != PIECE_NONE) {
+                if (p.color == opp_color) {
+                    if (i < 4 && (p.type == PIECE_ROOK || p.type == PIECE_QUEEN)) return true;
+                    if (i >= 4 && (p.type == PIECE_BISHOP || p.type == PIECE_QUEEN)) return true;
+                    if (step == 1 && p.type == PIECE_KING) return true;
+                    if (step == 1 && i >= 4 && p.type == PIECE_PAWN && dy[i] == p_dir) return true;
+                }
+                end = true;
             }
             cur.x += dx[i]; cur.y += dy[i];
             step++;
@@ -438,11 +439,11 @@ int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[MAX_MOVES
             if (is_square_attacked(b, pos, p.color)) continue;
             Vector2 pass = {pos.x + (m.to.x > pos.x ? 1 : -1), pos.y};
             if (is_square_attacked(b, pass, p.color)) continue;
+            if (is_square_attacked(b, m.to, p.color)) continue;
         }
 
         // On simule le coup
         ChessBoard sim = *b;
-        sim.turn = p.color;
         board_apply_move(&sim, &m);
 
         Vector2 k_pos = (p.color == COLOR_WHITE) ? sim.white_king_pos : sim.black_king_pos;
