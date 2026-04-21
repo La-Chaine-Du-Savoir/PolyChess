@@ -393,6 +393,7 @@ static void handle_abandon_game(GameRoom *game_room, const abandonGameRequestCon
 {
     pthread_mutex_lock(&game_room->mutex);
     Color quitter_color;
+
     if (data->user_id == game_room->white_player_id) {
         game_room->winner_id = game_room->black_player_id;
         quitter_color = COLOR_WHITE;
@@ -409,6 +410,8 @@ static void handle_abandon_game(GameRoom *game_room, const abandonGameRequestCon
     }
 
     game_room->is_running = false;
+    // Abandonner au début de partie revient à un draw
+    if (game_room->chess_history->count == 0) {game_room->winner_id = 0;}
     pthread_mutex_unlock(&game_room->mutex);
     gameroom_broadcast_abandon_packet(game_room, data->user_id, quitter_color);
 
