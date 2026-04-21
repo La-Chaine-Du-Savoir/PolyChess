@@ -172,7 +172,7 @@ int lancer_client_tchat(const char* ip, int port, int user_id, const char* usern
         UdpChatPacket chat_pkt;
         chat_pkt.type = UDP_TYPE_CHAT_MSG;
         chat_pkt.sender_id = user_id;
-        snprintf(chat_pkt.text, sizeof(chat_pkt.text), "[%s] : %s", username, message);
+        snprintf(chat_pkt.text, sizeof(chat_pkt.text), "[%.30s] : %.210s", username, message);
         sendto(udp_sock, &chat_pkt, sizeof(UdpChatPacket), 0, (struct sockaddr*)&server_addr, sizeof(server_addr));    
     }
 
