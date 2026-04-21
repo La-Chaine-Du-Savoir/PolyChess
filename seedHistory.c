@@ -26,7 +26,9 @@ int main() {
     // FAUSSE PARTIE 1 : Le coup du berger
     ChessHistory h1;
     // On met ID (6) en Blancs
-    chess_history_init(&h1, 6, "Toi", 99, "Garry_Kasparov"); 
+    char pseudo_blanc1[30] = "AZE";
+    char pseudo_noir1[30] = "Garry_Kasparov";
+    chess_history_init(&h1, 6, pseudo_blanc1, 99, pseudo_noir1);
     
     Move berger[] = {
         create_move(4, 1, 4, 3), // 1. Blanc: e2-e4
@@ -49,7 +51,9 @@ int main() {
     //  FAUSSE PARTIE 2 : ouverture Ruy Lopez 
     ChessHistory h2;
     // On met ID (6) en Noirs
-    chess_history_init(&h2, 10, "Magnus_Carlsen", 6, "Toi"); 
+    char pseudo_blanc2[30] = "AZE";
+    char pseudo_noir2[30] = "Magnus_Carlsen";
+    chess_history_init(&h2, 10, pseudo_blanc2, 6, pseudo_noir2); 
     
     Move ruy_lopez[] = {
         create_move(4, 1, 4, 3), // 1. Blanc: e2-e4
