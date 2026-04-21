@@ -5,18 +5,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include <sys/wait.h>
-#include <pthread.h>
 #include <arpa/inet.h>
 
-/**
- * @brief Établit une connexion éphémère au serveur principal, envoie une requête et lit la réponse.
- * @param cw Pointeur vers le Worker (contenant l'adresse du serveur).
- * @param req Pointeur vers la requête prête à être envoyée.
- * @param res Pointeur vers la structure où stocker la réponse du serveur.
- * @return true si l'échange réseau a réussi de bout en bout, false sinon.
- */
-static bool chess_worker_send_to_server(chessWorker *cw, const chessRequest *req, chessResponse *res) {
+
+bool chess_worker_send_to_server(chessWorker *cw, const chessRequest *req, chessResponse *res) {
 
     int sock = socket(AF_INET, SOCK_STREAM, 0);
     if (sock < 0) {
@@ -48,73 +40,7 @@ static bool chess_worker_send_to_server(chessWorker *cw, const chessRequest *req
     return true;
 }
 
-/**
- * @brief Thread d'arrière-plan chargé d'attendre la fin des processus fils (GameRooms).
- */
-static void* gameroom_reaper_thread(void* arg) {
-    chessWorker* cw = (chessWorker*)arg;
-    pid_t pid;
-    int status;
 
-    LOG("Reaper thread démarré. En attente de la fin des parties...");
-
-    while (1) {
-        pid = waitpid(-1, &status, 0);
-
-        if (pid > 0) {
-            LOG("GameRoom terminée détectée (PID: %d)", pid);
-
-            // Verrouillage pour éviter un conflit avec le père qui ajoute une GameRoom
-            int room_id = gameroom_manager_remove(&cw->gameroom_manager, pid);
-
-            if (WIFEXITED(status)) {
-                LOG("La GameRoom %d s'est arrêtée proprement.", pid);
-            } else if (WIFSIGNALED(status)) {
-                LOG("Alerte : La GameRoom %d a crashé.", pid);
-                // Prévenir le serveur du crash
-                chessRequest req;
-                chessResponse res;
-                memset(&req, 0, sizeof(chessRequest));
-                req.type = REQ_TERMINATE_GAME_ROOM;
-                req.content.terminate_game_room_request_content.game_id = room_id;
-                req.content.terminate_game_room_request_content.termination_type = GAMEROOM_FAILURE;
-
-                if (!chess_worker_send_to_server(cw, &req, &res)) {
-                    LOG("Impossible de prévenir le serveur principal du crash de la salle.");
-                }
-            }
-        }
-    }
-    pthread_exit(NULL);
-}
-
-/**
- * @brief Thread chargé d'écouter les rapports de fin de partie normaux envoyés par les processus fils.
- */
-static void* gameroom_ipc_thread(void* arg) {
-    chessWorker* cw = (chessWorker*)arg;
-    terminateGameRoomRequestContent report;
-
-    LOG("Thread IPC démarré. En attente des rapports de GameRooms...");
-
-    while (read(cw->ipc_pipe[0], &report, sizeof(terminateGameRoomRequestContent)) > 0) {
-        LOG("Rapport IPC reçu de la GameRoom [%d]. Raison: %d, Gagnant: %d",
-            report.game_id, report.termination_type, report.winner_id);
-
-        chessRequest req;
-        chessResponse res;
-        memset(&req, 0, sizeof(chessRequest));
-
-        req.type = REQ_TERMINATE_GAME_ROOM;
-        req.content.terminate_game_room_request_content = report;
-
-        // On envoie au serveur avec notre fonction générique (qui s'occupe de l'ouverture/fermeture TCP)
-        if (!chess_worker_send_to_server(cw, &req, &res)) {
-            LOG("Erreur: Impossible de transmettre le rapport de la salle [%d] au serveur principal.", report.game_id);
-        }
-    }
-    return NULL;
-}
 
 /**
  * @brief Initialise le socket d'écoute du worker.
@@ -160,22 +86,6 @@ static bool init_worker_threads(chessWorker *cw) {
         LOG("Erreur fatale : Impossible de créer le pipe IPC");
         return false;
     }
-
-    // Lancement du thread IPC
-    pthread_t ipc_tid;
-    if (pthread_create(&ipc_tid, NULL, gameroom_ipc_thread, (void*)cw) != 0) {
-        LOG("Erreur : Impossible de créer le thread IPC");
-        return false;
-    }
-    pthread_detach(ipc_tid);
-
-    // Lancement du thread Reaper
-    pthread_t reaper_tid;
-    if (pthread_create(&reaper_tid, NULL, gameroom_reaper_thread, (void*)cw) != 0) {
-        LOG("Erreur: Impossible de créer le reaper thread");
-        return false;
-    }
-    pthread_detach(reaper_tid);
 
     return true;
 }

@@ -6,11 +6,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <signal.h>
-#include <arpa/inet.h>
 #include <netinet/in.h>
 #include <unistd.h>
 #include <sys/types.h>
-#include <signal.h>
+#include <sys/wait.h>
+#include <pthread.h>
 
 
 static chessWorker worker;
@@ -24,6 +24,74 @@ void close_all() {
 void term(int signum) {
     printf("\nSignal %d reçu. Fermeture du worker.\n", signum);
     close_all();
+}
+
+/**
+ * @brief Thread d'arrière-plan chargé d'attendre la fin des processus fils (GameRooms).
+ */
+static void* worker_reaper_thread_func(void* arg) {
+    chessWorker* cw = (chessWorker*)arg;
+    pid_t pid;
+    int status;
+
+    LOG("Reaper thread démarré. En attente de la fin des parties...");
+
+    while (1) {
+        pid = waitpid(-1, &status, 0);
+
+        if (pid > 0) {
+            LOG("GameRoom terminée détectée (PID: %d)", pid);
+
+            // Verrouillage pour éviter un conflit avec le père qui ajoute une GameRoom
+            int room_id = gameroom_manager_remove(&cw->gameroom_manager, pid);
+
+            if (WIFEXITED(status)) {
+                LOG("La GameRoom %d s'est arrêtée proprement.", pid);
+            } else if (WIFSIGNALED(status)) {
+                LOG("Alerte : La GameRoom %d a crashé.", pid);
+                // Prévenir le serveur du crash
+                chessRequest req;
+                chessResponse res;
+                memset(&req, 0, sizeof(chessRequest));
+                req.type = REQ_TERMINATE_GAME_ROOM;
+                req.content.terminate_game_room_request_content.game_id = room_id;
+                req.content.terminate_game_room_request_content.termination_type = GAMEROOM_FAILURE;
+
+                if (!chess_worker_send_to_server(cw, &req, &res)) {
+                    LOG("Impossible de prévenir le serveur principal du crash de la salle.");
+                }
+            }
+        }
+    }
+    pthread_exit(NULL);
+}
+
+/**
+ * @brief Thread chargé d'écouter les rapports de fin de partie normaux envoyés par les processus fils.
+ */
+static void* worker_reports_thread_func(void* arg) {
+    chessWorker* cw = (chessWorker*)arg;
+    terminateGameRoomRequestContent report;
+
+    LOG("Thread IPC démarré. En attente des rapports de GameRooms...");
+
+    while (read(cw->ipc_pipe[0], &report, sizeof(terminateGameRoomRequestContent)) > 0) {
+        LOG("Rapport IPC reçu de la GameRoom [%d]. Raison: %d, Gagnant: %d",
+            report.game_id, report.termination_type, report.winner_id);
+
+        chessRequest req;
+        chessResponse res;
+        memset(&req, 0, sizeof(chessRequest));
+
+        req.type = REQ_TERMINATE_GAME_ROOM;
+        req.content.terminate_game_room_request_content = report;
+
+        // On envoie au serveur avec notre fonction générique (qui s'occupe de l'ouverture/fermeture TCP)
+        if (!chess_worker_send_to_server(cw, &req, &res)) {
+            LOG("Erreur: Impossible de transmettre le rapport de la salle [%d] au serveur principal.", report.game_id);
+        }
+    }
+    return NULL;
 }
 
 int main(int argc, char *argv[]) {
@@ -65,6 +133,22 @@ int main(int argc, char *argv[]) {
 
     printf("Worker prêt. Écoute sur le port %d. En attente d'ordres...\n", ntohs(worker.address.sin_port));
     printf("-------------------------------------------\n");
+
+    // Lancement du thread IPC
+    pthread_t ipc_tid;
+    if (pthread_create(&ipc_tid, NULL, worker_reports_thread_func, (void*)&worker) != 0) {
+        LOG("Erreur : Impossible de créer le thread IPC");
+        return false;
+    }
+    pthread_detach(ipc_tid);
+
+    // Lancement du thread Reaper
+    pthread_t reaper_tid;
+    if (pthread_create(&reaper_tid, NULL, worker_reaper_thread_func, (void*)&worker) != 0) {
+        LOG("Erreur: Impossible de créer le reaper thread");
+        return false;
+    }
+    pthread_detach(reaper_tid);
 
     socklen_t addr_len = sizeof(struct sockaddr_in);
 
