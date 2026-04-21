@@ -143,6 +143,8 @@ static void start_game(MatchmakingManager *mm, PlayerInfo user1, PlayerInfo user
     LOG("Starting game between %s and %s", user1.username, user2.username);
 
     Game new_game = {0};
+    new_game.pool_id = pool_id;
+    new_game.pool_type = pool_type;
     new_game.id = game_registry_get_next_id(mm->game_registry);
     new_game.white_id = user1.id;
     size_t max_len = sizeof(user1.username) - 1;
