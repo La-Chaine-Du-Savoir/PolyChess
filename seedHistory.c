@@ -41,7 +41,7 @@ int main() {
     for(int i = 0; i < 7; i++) {
         chess_history_add_move(&h1, &berger[i]);
     }
-    
+    chess_history_set_result(&h1, WHITE_WINS);
     storage_manager_add_history(&sm, &h1);
     printf("- Partie 1 ajoutée : Toi vs Garry_Kasparov (Coup du berger, 7 coups)\n");
 
@@ -70,6 +70,7 @@ int main() {
         chess_history_add_move(&h2, &ruy_lopez[i]);
     }
 
+    chess_history_set_result(&h2, DRAW);
     storage_manager_add_history(&sm, &h2);
     printf("- Partie 2 ajoutée : Magnus_Carlsen vs Toi (Ouverture Ruy Lopez, 12 coups)\n");
 

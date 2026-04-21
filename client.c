@@ -398,8 +398,13 @@ void afficher_historique(chessClient *client) {
     printf("\n=== TON HISTORIQUE (%d dernières parties) ===\n", nb);
     for (int i = 0; i < nb; i++) {
         ChessHistory *h = &res.content.get_chess_history_content.history[i];
-        printf("%d) [Blancs] %s  VS  [Noirs] %s - %d coups joués\n", 
-               i + 1, h->white_username, h->black_username, h->count);
+        char resultat_str[30] = "Inconnu";
+        if (h->result == WHITE_WINS) strcpy(resultat_str, "Victoire Blancs");
+        else if (h->result == BLACK_WINS) strcpy(resultat_str, "Victoire Noirs");
+        else if (h->result == DRAW) strcpy(resultat_str, "Match Nul");
+        else if (h->result == CANCELED) strcpy(resultat_str, "Annulée");
+        printf("%d) [Blancs] %s  VS  [Noirs] %s - %d coups (%s)\n", 
+               i + 1, h->white_username, h->black_username, h->count, resultat_str);
     }
     printf("=============================================\n");
 
@@ -419,6 +424,14 @@ void afficher_historique(chessClient *client) {
             for(int i = 0; i < current_move; i++) board_apply_move(&replay, &h->moves[i]);
 
             printf("\n\n--- REPLAY : Coup %d / %d ---\n", current_move, h->count);
+
+            if (current_move == h->count) {
+                if (h->result == WHITE_WINS) printf("FIN : Victoire des BLANCS (%s) !\n", h->white_username);
+                else if (h->result == BLACK_WINS) printf("FIN : Victoire des NOIRS (%s) !\n", h->black_username);
+                else if (h->result == DRAW) printf("FIN : Match NUL.\n");
+                else if (h->result == CANCELED) printf("FIN : Partie ANNULÉE.\n");
+            }
+
             board_print(&replay);
 
             printf("\nAction : [S]uivant, [P]récédent, [Q]uitter : ");
