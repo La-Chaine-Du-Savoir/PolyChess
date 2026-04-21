@@ -19,6 +19,7 @@ typedef struct {
     ChessBoard *plateau;
     pthread_mutex_t *mutex_affichage;
     bool *partie_en_cours;
+    Color player_color;
 } ThreadArgsUDP;
 
 void enlever_saut_ligne(char *chaine) {
@@ -185,46 +186,86 @@ int lancer_client_tchat(const char* ip, int port, int user_id, const char* usern
 void* ecouter_plateau_udp(void* arguments) {
     ThreadArgsUDP *args = (ThreadArgsUDP*)arguments;
 
-    UdpBoardPacket paquet_recu;
+    UdpBoardChannelPacket paquet_recu; // <-- NOUVELLE STRUCTURE
     uint32_t last_known_hash = 0;
 
     while (*(args->partie_en_cours)) {
-        ssize_t bytes = recvfrom(args->udp_socket, &paquet_recu, sizeof(UdpBoardPacket), 0, NULL, NULL);
+        ssize_t bytes = recvfrom(args->udp_socket, &paquet_recu, sizeof(UdpBoardChannelPacket), 0, NULL, NULL);
 
-        // On vérifie la taille et le hash
-        if (bytes == sizeof(UdpBoardPacket) && paquet_recu.hash != last_known_hash) {
-            // On met à jour notre mémoire avec le nouveau hash
-            last_known_hash = paquet_recu.hash;
-
-            pthread_mutex_lock(args->mutex_affichage);
-            *(args->plateau) = paquet_recu.board;
-
-            // Le \r\033[K permet d'effacer proprement ce que le joueur était en train de taper
-            printf("\r\033[K\n=== ÉCHIQUIER ===\n");
-            board_print(args->plateau);
+        if (bytes == sizeof(UdpBoardChannelPacket)) {
             
-            // --- GESTION DE LA FIN DE PARTIE ET DU TOUR ---
-            GameState state = board_get_state(args->plateau);
             
-            if (state != GAME_ONGOING) {
-                *(args->partie_en_cours) = false; // Signale à la boucle principale que c'est fini
-                
-                if (state == GAME_CHECKMATE) {
-                    Color gagnant = board_get_winner(args->plateau);
-                    printf("\nÉCHEC ET MAT ! Les %s ont gagné.\n", gagnant == COLOR_WHITE ? "Blancs" : "Noirs");
-                } else {
-                    printf("\nMATCH NUL (Égalité ou Pat).\n");
+            // Cas 1: Le serveur nous envoie une mise à jour du plateau
+            if (paquet_recu.type == UDP_TYPE_BOARD_PACKET) {
+                // On vérifie le hash pour ne pas réafficher le même plateau 100 fois
+                if (paquet_recu.payload.board_state.hash != last_known_hash) {
+                    last_known_hash = paquet_recu.payload.board_state.hash;
+
+                    pthread_mutex_lock(args->mutex_affichage);
+                    *(args->plateau) = paquet_recu.payload.board_state.board;
+
+                    printf("\r\033[K\n=== ÉCHIQUIER ===\n");
+                    if (args->player_color == COLOR_WHITE) {
+                        printf("Tu joues les BLANCS (Tes pièces sont en bas)\n");
+                    } else if (args->player_color == COLOR_BLACK) {
+                        printf("Tu joues les NOIRS (Tes pièces sont en haut)\n");
+                    } else {
+                        printf("Mode Spectateur (Tu observes la partie)\n");
+                    }
+                    board_print(args->plateau);
+                    
+                    GameState state = board_get_state(args->plateau);
+                    
+                    if (state != GAME_ONGOING) {
+                        *(args->partie_en_cours) = false; 
+                        
+                        if (state == GAME_CHECKMATE) {
+                            Color gagnant = board_get_winner(args->plateau);
+                            printf("\nÉCHEC ET MAT ! Les %s ont gagné.\n", gagnant == COLOR_WHITE ? "Blancs" : "Noirs");
+                        } else {
+                            printf("\nMATCH NUL (Égalité ou Pat).\n");
+                        }
+                        printf("-> Appuie sur Entrée pour quitter le salon...\n");
+                    } else {
+                        Color turn = board_get_turn(args->plateau);
+                        printf("\n>> Tour des %s.\n", turn == COLOR_WHITE ? "BLANCS" : "NOIRS");
+                        printf("Coup (ex: e2e4) ou 'quit' : ");
+                    }
+
+                    fflush(stdout); 
+                    pthread_mutex_unlock(args->mutex_affichage);
                 }
-                printf("-> Appuie sur Entrée pour quitter le salon...\n");
-            } else {
-                Color turn = board_get_turn(args->plateau);
-                printf("\n>> Tour des %s.\n", turn == COLOR_WHITE ? "BLANCS" : "NOIRS");
-                printf("Coup (ex: e2e4) ou 'quit' : ");
             }
-            // ----------------------------------------------
+            // Cas 2 : Le serveur nous prévient que l'adversaire a fui 
+            else if (paquet_recu.type == UDP_TYPE_SERVER_ABANDON) {
+                Color looser_color = paquet_recu.payload.abandon_payload.quitter_color;
 
-            fflush(stdout); 
-            pthread_mutex_unlock(args->mutex_affichage);
+                if (args->player_color == looser_color) {
+                    continue; 
+                }
+                pthread_mutex_lock(args->mutex_affichage);
+                
+                // On signale à la boucle principale qu'il faut s'arrêter
+                *(args->partie_en_cours) = false;
+
+                const char* looser_str = (looser_color == COLOR_WHITE) ? "Blancs" : "Noirs";
+                
+                printf("\r\033[K\n[!] ATTENTION !\n");
+                printf("Le joueur des %s a bandonné la partie !\n", looser_str);
+                
+                // On vérifie si on est le joueur adverse (le gagnant) ou un simple spectateur
+                if (args->player_color != COLOR_NONE && args->player_color != looser_color) {
+                    printf("Tu remportes la victoire par forfait.\n");
+                } else if (args->player_color == COLOR_NONE) {
+                    // Message pour les viewers
+                    printf("Fin de la diffusion : Victoire par forfait des %s.\n", looser_color == COLOR_WHITE ? "Noirs" : "Blancs");
+                }
+                
+                printf("-> Appuie sur Entrée pour quitter...\n");
+                
+                fflush(stdout); 
+                pthread_mutex_unlock(args->mutex_affichage);
+            }
         }
     }
     return NULL;
@@ -275,7 +316,8 @@ void lancer_partie(chessClient *client, const char *salon_ip, int salon_port) {
     pthread_mutex_t mutex_affichage;
     pthread_mutex_init(&mutex_affichage, NULL);
 
-    ThreadArgsUDP thread_args = { udp_sock, &plateau_local, &mutex_affichage, &partie_en_cours };
+    Color myColor = join_res.content.join_game_content.player_color;
+    ThreadArgsUDP thread_args = { udp_sock, &plateau_local, &mutex_affichage, &partie_en_cours, myColor };
     pthread_t udp_thread;
     pthread_create(&udp_thread, NULL, ecouter_plateau_udp, &thread_args);
 
