@@ -302,7 +302,7 @@ static void handle_create_gameroom(chessWorker *cw, const createGameRoomRequestC
 
             res->type = RES_CREATE_GAMEROOM;
             res->content.create_game_content.success = true;
-            res->content.create_game_content.gameroom_address = gameroom_addr;
+            res->content.create_game_content.port = gameroom_addr.sin_port;
 
             LOG("GameRoom [%d] créée avec succès (PID: %d).", room_id, pid);
 

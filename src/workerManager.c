@@ -302,8 +302,15 @@ bool worker_manager_start_game(WorkerManager *wm, Game *game){
         if (res.type == RES_CREATE_GAMEROOM && res.content.create_game_content.success) {
             memset(&game->game_room_address, 0, sizeof(game->game_room_address));
             memcpy(&game->game_room_address,
-                   &res.content.create_game_content.gameroom_address,
+                   &worker_addr,
                    sizeof(struct sockaddr_in));
+            if(game->game_room_address.ss_family == AF_INET){
+                struct sockaddr_in * temp = &game->game_room_address;
+                temp->sin_port = res.content.create_game_content.port;
+            }else{
+                struct sockaddr_in6 * temp = &game->game_room_address;
+                temp->sin6_port = res.content.create_game_content.port;
+            }
             LOG("Game %d started on worker %s", game->id, worker_label);
             return true;
         }

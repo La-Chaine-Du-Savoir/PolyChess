@@ -61,7 +61,7 @@ typedef struct  {
 
 typedef struct {
     bool success;
-    struct sockaddr_in gameroom_address;
+    in_port_t port;
 } createGameRoomResponseContent;
 
 typedef struct {
