@@ -248,7 +248,7 @@ int main(int argc, char *argv[]) {
     // -----------------------------------------
     chessClient client;
     int port_serveur = 8080;
-    char ip_serveur[] = "127.0.0.1"; // localhost
+    char ip_serveur[INET_ADDRSTRLEN] = "127.0.0.1"; // localhost
 
     // Vérification des arguments passés dans le terminal
     if (argc == 3) {
