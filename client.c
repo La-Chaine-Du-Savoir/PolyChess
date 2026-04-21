@@ -172,7 +172,7 @@ int lancer_client_tchat(const char* ip, int port, int user_id, const char* usern
         UdpChatPacket chat_pkt;
         chat_pkt.type = UDP_TYPE_CHAT_MSG;
         chat_pkt.sender_id = user_id;
-        snprintf(chat_pkt.text, sizeof(chat_pkt.text), "[%s] : %s", username, message);
+        snprintf(chat_pkt.text, sizeof(chat_pkt.text), "[%.30s] : %.210s", username, message);
         sendto(udp_sock, &chat_pkt, sizeof(UdpChatPacket), 0, (struct sockaddr*)&server_addr, sizeof(server_addr));    
     }
 
@@ -336,13 +336,29 @@ void lancer_partie(chessClient *client, const char *salon_ip, int salon_port) {
         if (strcmp(coup_texte, "quit") == 0 || strcmp(coup_texte, "quitter") == 0) {
             printf("\n[ ] Abandon en cours...\n");
             partie_en_cours = false;
-            chessRequest abandon_req = { .type = REQ_ABANDON_GAME };
-            abandon_req.content.abandon_game_content.user_id = client->current_user_id;
-            chessResponse abandon_res;
-            if (send_request_and_get_response(&salon_client, &abandon_req, &abandon_res)) {
-                printf("[+] L'abandon a été enregistré.\n");
+            
+            // Un spectateur "quitte" normalement, un joueur "abandonne"
+            if (myColor == COLOR_NONE) {
+                printf("\n[ ] Sortie du mode spectateur...\n");
+                chessRequest leave_req = { .type = REQ_LEAVE_GAME_ROOM };
+                leave_req.content.leave_game_content.user_id = client->current_user_id;
+                chessResponse leave_res;
+                send_request_and_get_response(&salon_client, &leave_req, &leave_res);
+            } else {
+                printf("\n[ ] Abandon en cours...\n");
+                chessRequest abandon_req = { .type = REQ_ABANDON_GAME };
+                abandon_req.content.abandon_game_content.user_id = client->current_user_id;
+                chessResponse abandon_res;
+                send_request_and_get_response(&salon_client, &abandon_req, &abandon_res);
             }
             break;
+            
+            // On rempêche au spectateur de toucher les pièces
+            if (myColor == COLOR_NONE && strlen(coup_texte) > 0) {
+                printf("[-] Chut ! Tu es spectateur, tu ne peux pas toucher aux pièces.\n");
+                printf("-> (Tape tes messages normalement pour le tchat, ou 'quit' pour sortir)\n");
+                continue;
+            }
         }
 
         if (est_format_coup_valide(coup_texte)) {
@@ -505,6 +521,63 @@ void afficher_profil(chessClient *client) {
     }
 }
 
+void rejoindre_spectateur(chessClient *client) {
+    printf("\n[ ] Récupération des parties en cours...\n");
+    chessRequest req = { .type = REQ_GET_CURRENT_GAMES };
+    chessResponse res;
+
+    // Envoi de la requête au Serveur Central
+    if (!send_request_and_get_response(client, &req, &res) || !res.content.get_current_games_content.success) {
+        printf("[-] Impossible de récupérer la liste des parties.\n");
+        return;
+    }
+
+    int nb = res.content.get_current_games_content.count;
+    if (nb == 0) {
+        printf("\nAucune partie en cours actuellement. Reviens plus tard !\n");
+        return;
+    }
+
+    // Affichage des salons
+    printf("\n=== SALONS EN COURS (%d) ===\n", nb);
+    for (int i = 0; i < nb; i++) {
+        // On utilise 'id', 'white_id' et 'black_id' pour correspondre à la structure Game
+        printf("%d) Partie #%d : [ID Blancs : %d]  VS  [ID Noirs : %d]\n",
+               i + 1,
+               res.content.get_current_games_content.games[i].id,
+               res.content.get_current_games_content.games[i].white_id,
+               res.content.get_current_games_content.games[i].black_id);
+    }
+    printf("==============================\n");
+
+    int choix;
+    printf("\nEntrez le numéro du salon à regarder (0 pour annuler) : ");
+    if (scanf("%d", &choix) != 1) { while(getchar() != '\n'); return; }
+    while(getchar() != '\n');
+
+    // Si le joueur a choisi un salon valide
+    if (choix > 0 && choix <= nb) {
+        // On récupère l'adresse du salon
+        struct sockaddr_storage adresse_salon = res.content.get_current_games_content.games[choix - 1].game_room_address;
+
+        char salon_ip[INET_ADDRSTRLEN] = "";
+        int salon_port = 0;
+
+        if (adresse_salon.ss_family == AF_INET) {
+            struct sockaddr_in *s = (struct sockaddr_in *)&adresse_salon;
+            inet_ntop(AF_INET, &s->sin_addr, salon_ip, sizeof(salon_ip));
+            salon_port = ntohs(s->sin_port);
+        }
+
+        // Fix Localhost
+        if (strcmp(salon_ip, "0.0.0.0") == 0) strcpy(salon_ip, "127.0.0.1");
+
+        printf("[ ] Redirection vers le salon de jeu en tant que spectateur...\n");
+        
+        lancer_partie(client, salon_ip, salon_port);
+    }
+}
+
 // Main et menu principal
 //------------------------
 
@@ -567,7 +640,7 @@ int main(int argc, char *argv[]) {
                 while(getchar() != '\n');
                 break;
             case 3: 
-                printf("[ ] En développement...\n"); 
+                rejoindre_spectateur(&client);
                 break;
             case 4: 
                 afficher_historique(&client); 
