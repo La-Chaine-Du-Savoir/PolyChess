@@ -1,93 +1,93 @@
-# Projet Reseaux - Echecs online
+# Projet Echecs Online
 
+Ce projet, réalisé dans un cadre universitaire, est une application de jeu d'échecs en ligne basée sur une architecture client-serveur distribuée.
 
+## Architecture
 
-## Getting started
+Le système est composé de plusieurs entités qui communiquent entre elles :
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+1.  **Serveur Principal (`server`)**: C'est le point d'entrée de l'application. Il gère l'authentification des utilisateurs, le matchmaking, et la répartition de la charge en déléguant la création des parties à des `workers`.
+2.  **Workers (`worker`)**: Ce sont des processus esclaves qui s'enregistrent auprès du serveur principal. Leur rôle est de lancer et de superviser les salles de jeu (`gameroom`) sur demande du serveur. Cette approche permet de distribuer la charge et d'isoler les parties les unes des autres.
+3.  **Salles de Jeu (`gameroom`)**: Chaque salle de jeu est un processus indépendant qui gère une seule partie d'échecs. Elle communique directement avec les deux joueurs via UDP pour la transmission des coups et du tchat en temps réel.
+4.  **Client (`client`)**: L'application cliente en ligne de commande que les utilisateurs lancent pour se connecter au serveur, trouver une partie, et jouer.
+5.  **Seeder (`seeder`)**: Un utilitaire pour peupler la base de données avec des utilisateurs et des historiques de parties de test.
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+## Prérequis
 
-## Add your files
+- Un compilateur C (testé avec `gcc`)
+- L'utilitaire `make`
+- `pthread` pour la gestion des threads
 
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+## Compilation
 
+Un `Makefile` est fourni pour automatiser la compilation.
+
+- **Pour compiler tous les exécutables** (mode DEBUG par défaut) :
+  ```bash
+  make
+  ```
+- **Pour compiler en mode RELEASE** (avec optimisations) :
+  ```bash
+  make DEBUG=0
+  ```
+- **Pour nettoyer les fichiers de compilation** :
+  ```bash
+  make clean
+  ```
+Tous les exécutables seront générés dans le répertoire `build/`.
+
+## Utilisation
+
+Voici comment lancer et utiliser l'application.
+
+### 1. Lancer le Serveur Principal
+
+Le serveur doit être lancé en premier. Il écoute les connexions des clients et des workers.
+
+```bash
+./build/server -p <port> -n <threads>
 ```
-cd existing_repo
-git remote add origin https://gitlab.polytech.umontpellier.fr/norman.francois/projet-reseaux-echecs-online.git
-git branch -M main
-git push -uf origin main
+- `-p <port>`: (Optionnel) Le port d'écoute du serveur. Si non spécifié, un port sera assigné automatiquement.
+- `-n <threads>`: (Optionnel) Le nombre de threads à utiliser pour traiter les requêtes des clients (défaut: 5).
+
+### 2. Lancer un ou plusieurs Workers
+
+Les workers doivent connaître l'adresse du serveur pour s'y enregistrer.
+
+```bash
+./build/worker -si <ip_serveur> -sp <port_serveur> -p <port_worker>
+```
+- `-si <ip_serveur>`: (Optionnel) L'adresse IP du serveur principal (défaut: `127.0.0.1`).
+- `-sp <port_serveur>`: (Optionnel) Le port du serveur principal (défaut: `8080`).
+- `-p <port_worker>`: (Optionnel) Le port sur lequel le worker écoutera les ordres du serveur. Si non spécifié, un port sera assigné automatiquement.
+
+### 3. Lancer le Client
+
+Chaque joueur lance une instance du client pour se connecter.
+
+```bash
+./build/client <ip_serveur> <port_serveur>
+```
+- `<ip_serveur>`: L'adresse IP du serveur principal.
+- `<port_serveur>`: Le port du serveur principal.
+
+Une fois connecté, le client présente un menu interactif permettant de :
+- S'inscrire ou se connecter.
+- Rejoindre le matchmaking pour trouver un adversaire.
+- Consulter son profil et l'historique de ses parties.
+- Regarder des parties en tant que spectateur.
+
+### 4. Utilitaire `seeder`
+
+Pour remplir les fichiers `users.data` et `histories.data` avec des données de test (utilisateurs, parties pré-enregistrées), exécutez :
+
+```bash
+./build/seeder
 ```
 
-## Integrate with your tools
+## Contributeurs
 
-- [ ] [Set up project integrations](https://gitlab.polytech.umontpellier.fr/norman.francois/projet-reseaux-echecs-online/-/settings/integrations)
+- Antoine ARGAILLOT
+- Thibaut SCOTO DI SUOCCIO
+- Norman FRANÇOIS
 
-## Collaborate with your team
-
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
-
-## Test and Deploy
-
-Use the built-in continuous integration in GitLab.
-
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
