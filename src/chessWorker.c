@@ -65,9 +65,7 @@ static void* gameroom_reaper_thread(void* arg) {
             LOG("GameRoom terminée détectée (PID: %d)", pid);
 
             // Verrouillage pour éviter un conflit avec le père qui ajoute une GameRoom
-            pthread_mutex_lock(&cw->gameroom_manager.mutex);
             int room_id = gameroom_manager_remove(&cw->gameroom_manager, pid);
-            pthread_mutex_unlock(&cw->gameroom_manager.mutex);
 
             if (WIFEXITED(status)) {
                 LOG("La GameRoom %d s'est arrêtée proprement.", pid);
