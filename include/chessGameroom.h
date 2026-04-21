@@ -24,6 +24,7 @@ typedef struct {
 
     List viewers;                            /**< liste contenant tous les ids des joueurs présents dans le salon (joueurs + spectateurs) */
     ChessBoard *board;                       /**< Pointeur vers l'état actuel de l'échiquier */
+    ChessHistory *chess_history;             /**< Pointeur vers l'historique des coups */
 
     int socket;                              /**< Descripteur de socket TCP du salon */
     struct sockaddr_in address;              /**< Adresse réseau TCP du salon */
@@ -57,10 +58,9 @@ typedef struct {
 /**
  * @brief Initialise un salon de jeu avec ses paramètres par défaut.
  * * @param game_room Pointeur vers le salon de jeu à initialiser.
- * @param white_player_id Id du joueur blanc
- * @param black_player_id Id du joueur noir
+ * @param game_info Pointeur vers les informations de la partie
  */
-void gameroom_init(GameRoom *game_room, int white_player_id, int black_player_id);
+void gameroom_init(GameRoom *game_room, Game *game_info);
 
 /**
  * @brief Ferme le salon de jeu, libère les ressources et envoie un signal au worker parent.

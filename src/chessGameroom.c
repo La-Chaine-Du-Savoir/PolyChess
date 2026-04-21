@@ -43,7 +43,7 @@ void gameroom_udp_socket_init(int *udp_socket, struct sockaddr_in *udp_address, 
     *udp_address = ad;
 }
 
-void gameroom_init(GameRoom *game_room, int white_player_id, int black_player_id) {
+void gameroom_init(GameRoom *game_room, Game *game_info) {
     memset(game_room, 0, sizeof(GameRoom));
     game_room->board = malloc(sizeof(ChessBoard));
     if (game_room->board == NULL) {
@@ -51,8 +51,20 @@ void gameroom_init(GameRoom *game_room, int white_player_id, int black_player_id
         exit(EXIT_FAILURE);
     }
     board_setup_classic(game_room->board);
-    game_room->white_player_id = white_player_id;
-    game_room->black_player_id = black_player_id;
+
+    game_room->chess_history = malloc(sizeof(ChessHistory));
+    if (game_room->chess_history == NULL) {
+        LOG("ERREUR FATALE : Allocation mémoire de l'historique échouée !");
+        free(game_room->board);
+        exit(EXIT_FAILURE);
+    }
+
+
+    chess_history_init(game_room->chess_history, game_info->white_id,game_info->white_username ,game_info->black_id, game_info->black_username);
+
+    game_room->game_room_id = game_info->id;
+    game_room->white_player_id = game_info->white_id;
+    game_room->black_player_id = game_info->black_id;
     game_room->winner_id = -1;
 
     game_room->is_running = false;
@@ -60,6 +72,7 @@ void gameroom_init(GameRoom *game_room, int white_player_id, int black_player_id
     // Liste dynamique des joueurs / spectateurs
     if (!list_init(&game_room->viewers, sizeof(ViewerInfo))) {
         LOG("ERREUR FATALE : Initialisation de la liste viewers échouée !");
+        gameroom_terminate(game_room);
         exit(EXIT_FAILURE);
     }
     CHECK(pthread_mutex_init(&game_room->mutex, NULL), "Gameroom mutex init failed");
@@ -84,6 +97,11 @@ void gameroom_terminate(GameRoom *game_room) {
     if (game_room->board != NULL) {
         free(game_room->board);
         game_room->board = NULL;
+    }
+
+    if (game_room->chess_history != NULL) {
+        free(game_room->chess_history);
+        game_room->chess_history = NULL;
     }
 }
 
@@ -464,7 +482,7 @@ static void handle_move_piece(GameRoom *game_room, const movePieceRequestContent
                 case 1:
                     res->content.move_piece_content.success = true;
                     res->content.move_piece_content.move_response = MOVE_PLAYED;
-
+                    chess_history_add_move(game_room->chess_history, &data->move);
                     LOG("GameRoom [%d] : Mouvement VALIDE et APPLIQUÉ ! Envoi du plateau...", game_room->game_room_id);
 
                     // On envoie manuellement le plateau après chaque coup en plus de la routine UDP
