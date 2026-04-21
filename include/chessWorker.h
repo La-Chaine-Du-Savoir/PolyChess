@@ -16,7 +16,7 @@ typedef struct {
     struct sockaddr_in address;        /**< Adresse réseau locale sur laquelle le worker écoute */
     int socket;                        /**< Socket d'écoute du worker pour recevoir les ordres du serveur */
 
-    int ipc_pipe[2]; /**< [0] Lecture pour le thread IPC, [1] Écriture pour les GameRooms */
+    int game_report_pipe[2]; /**< [0] Lecture pour le thread IPC, [1] Écriture pour les GameRooms */
 } chessWorker;
 
 /**

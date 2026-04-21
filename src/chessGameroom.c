@@ -43,7 +43,7 @@ void gameroom_udp_socket_init(int *udp_socket, struct sockaddr_in *udp_address, 
     *udp_address = ad;
 }
 
-void gameroom_init(GameRoom *game_room, int white_player_id, int black_player_id) {
+void gameroom_init(GameRoom *game_room, Game *game_info) {
     memset(game_room, 0, sizeof(GameRoom));
     game_room->board = malloc(sizeof(ChessBoard));
     if (game_room->board == NULL) {
@@ -51,8 +51,20 @@ void gameroom_init(GameRoom *game_room, int white_player_id, int black_player_id
         exit(EXIT_FAILURE);
     }
     board_setup_classic(game_room->board);
-    game_room->white_player_id = white_player_id;
-    game_room->black_player_id = black_player_id;
+
+    game_room->chess_history = malloc(sizeof(ChessHistory));
+    if (game_room->chess_history == NULL) {
+        LOG("ERREUR FATALE : Allocation mémoire de l'historique échouée !");
+        free(game_room->board);
+        exit(EXIT_FAILURE);
+    }
+
+
+    chess_history_init(game_room->chess_history, game_info->white_id,game_info->white_username ,game_info->black_id, game_info->black_username);
+
+    game_room->game_room_id = game_info->id;
+    game_room->white_player_id = game_info->white_id;
+    game_room->black_player_id = game_info->black_id;
     game_room->winner_id = -1;
 
     game_room->is_running = false;
@@ -60,6 +72,7 @@ void gameroom_init(GameRoom *game_room, int white_player_id, int black_player_id
     // Liste dynamique des joueurs / spectateurs
     if (!list_init(&game_room->viewers, sizeof(ViewerInfo))) {
         LOG("ERREUR FATALE : Initialisation de la liste viewers échouée !");
+        gameroom_terminate(game_room);
         exit(EXIT_FAILURE);
     }
     CHECK(pthread_mutex_init(&game_room->mutex, NULL), "Gameroom mutex init failed");
@@ -84,6 +97,11 @@ void gameroom_terminate(GameRoom *game_room) {
     if (game_room->board != NULL) {
         free(game_room->board);
         game_room->board = NULL;
+    }
+
+    if (game_room->chess_history != NULL) {
+        free(game_room->chess_history);
+        game_room->chess_history = NULL;
     }
 }
 
@@ -219,12 +237,13 @@ void gameroom_register_udp_client(GameRoom *game_room, int user_id, struct socka
             viewer.board_udp_address = *client_addr;
             viewer.board_ready = true;
             LOG("Canal PLATEAU prêt pour le joueur %d", user_id);
-            UdpBoardPacket init_packet;
-            init_packet.hash = calculate_board_hash(game_room->board);
-            init_packet.board = *game_room->board;
+            UdpBoardChannelPacket init_packet = {0};
+            init_packet.type = UDP_TYPE_BOARD_PACKET;
+            init_packet.payload.board_state.hash = calculate_board_hash(game_room->board);
+            init_packet.payload.board_state.board = *game_room->board;
             sendto(game_room->board_udp_socket,
                        &init_packet,
-                       sizeof(UdpBoardPacket),
+                       sizeof(UdpBoardChannelPacket),
                        0,
                        (struct sockaddr*)&viewer.board_udp_address,
                        sizeof(viewer.board_udp_address));
@@ -276,10 +295,15 @@ void gameroom_broadcast_board_packet_nolock(GameRoom *game_room)
 {
     if (game_room == NULL || game_room->board == NULL) return;
 
-    UdpBoardPacket packet;
-    packet.hash = calculate_board_hash(game_room->board);
-    packet.board = *game_room->board;
-    size_t data_size = sizeof(UdpBoardPacket);
+    UdpBoardPayload payload;
+    payload.hash = calculate_board_hash(game_room->board);
+    payload.board = *game_room->board;
+
+    UdpBoardChannelPacket packet = {0};
+    packet.type = UDP_TYPE_BOARD_PACKET;
+    packet.payload.board_state = payload;
+
+    size_t data_size = sizeof(packet);
 
     List *l = &game_room->viewers;
     ViewerInfo viewer;
@@ -333,22 +357,64 @@ static void handle_join_game_room(GameRoom *game_room, const joinGameRoomRequest
     res->type = RES_JOIN_GAME_ROOM;
 }
 
+static void gameroom_broadcast_abandon_packet(GameRoom *game_room, int quitter_id, Color quitter_color) {
+    if (game_room == NULL) return;
+
+    UdpAbandonPayload payload;
+    payload.quitter_id = quitter_id;
+    payload.quitter_color = quitter_color;
+
+    UdpBoardChannelPacket packet = {0};
+    packet.type = UDP_TYPE_SERVER_ABANDON;
+    packet.payload.abandon_payload = payload;
+
+    pthread_mutex_lock(&game_room->mutex);
+
+    List *l = &game_room->viewers;
+    ViewerInfo viewer;
+
+    for (size_t i = 0; i < l->length; i++) {
+        if (list_get(l, &viewer, (int)i)) {
+            if (viewer.board_ready) {
+                sendto(game_room->board_udp_socket,
+                       &packet,
+                       sizeof(UdpBoardChannelPacket),
+                       0,
+                       (struct sockaddr *)&viewer.board_udp_address,
+                       sizeof(viewer.board_udp_address));
+            }
+        }
+    }
+
+    pthread_mutex_unlock(&game_room->mutex);
+}
+
 static void handle_abandon_game(GameRoom *game_room, const abandonGameRequestContent *data, chessResponse *res)
 {
+    pthread_mutex_lock(&game_room->mutex);
+    Color quitter_color;
     if (data->user_id == game_room->white_player_id) {
         game_room->winner_id = game_room->black_player_id;
+        quitter_color = COLOR_WHITE;
     }
     else if (data->user_id == game_room->black_player_id) {
         game_room->winner_id = game_room->white_player_id;
+        quitter_color = COLOR_BLACK;
     }
     else {
         LOG("Avertissement : Le spectateur %d a essayé d'abandonner.", data->user_id);
         res->type = RES_BAD_REQUEST;
+        pthread_mutex_unlock(&game_room->mutex);
         return;
     }
 
+    game_room->is_running = false;
+    pthread_mutex_unlock(&game_room->mutex);
+    gameroom_broadcast_abandon_packet(game_room, data->user_id, quitter_color);
+
     res->type = RES_ABANDON_GAME;
     res->content.abandon_game_content.success = true;
+
 }
 
 static void handle_leave_game_room(GameRoom *game_room, const leaveGameRoomRequestContent *data, chessResponse *res)
@@ -416,7 +482,7 @@ static void handle_move_piece(GameRoom *game_room, const movePieceRequestContent
                 case 1:
                     res->content.move_piece_content.success = true;
                     res->content.move_piece_content.move_response = MOVE_PLAYED;
-
+                    chess_history_add_move(game_room->chess_history, &data->move);
                     LOG("GameRoom [%d] : Mouvement VALIDE et APPLIQUÉ ! Envoi du plateau...", game_room->game_room_id);
 
                     // On envoie manuellement le plateau après chaque coup en plus de la routine UDP

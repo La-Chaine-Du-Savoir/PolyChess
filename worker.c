@@ -99,14 +99,27 @@ int main(int argc, char *argv[]) {
     int server_port = 8080;
     char server_ip[INET_ADDRSTRLEN] = "127.0.0.1";
 
-    for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "-p") == 0 && i + 1 < argc) {
-            worker_port = atoi(argv[++i]);
-        } else if (strcmp(argv[i], "-sp") == 0 && i + 1 < argc) {
-            server_port = atoi(argv[++i]);
-        } else if (strcmp(argv[i], "-si") == 0 && i + 1 < argc) {
-            strncpy(server_ip, argv[++i], INET_ADDRSTRLEN - 1);
+    for (int i = 1; i < argc; i += 2) {
+
+        if (i + 1 >= argc) {
+            fprintf(stderr, "Erreur : Valeur manquante pour l'option '%s'.\n", argv[i]);
+            return EXIT_FAILURE;
+        }
+
+        if (strcmp(argv[i], "-p") == 0) {
+            worker_port = atoi(argv[i + 1]);
+        }
+        else if (strcmp(argv[i], "-sp") == 0) {
+            server_port = atoi(argv[i + 1]);
+        }
+        else if (strcmp(argv[i], "-si") == 0) {
+            strncpy(server_ip, argv[i + 1], INET_ADDRSTRLEN - 1);
             server_ip[INET_ADDRSTRLEN - 1] = '\0';
+        }
+        else {
+            fprintf(stderr, "Erreur : Option inconnue '%s'\n", argv[i]);
+            fprintf(stderr, "Usage: %s [-p port] [-sp server_port] [-si server_ip]\n", argv[0]);
+            return EXIT_FAILURE;
         }
     }
 

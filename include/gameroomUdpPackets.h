@@ -13,8 +13,10 @@ typedef enum {
  * @brief Identifiant de type pour savoir ce qu'on reçoit
  */
 typedef enum {
-    UDP_TYPE_HELLO = 0,
-    UDP_TYPE_CHAT_MSG = 1
+    UDP_TYPE_HELLO,
+    UDP_TYPE_CHAT_MSG,
+    UDP_TYPE_BOARD_PACKET,
+    UDP_TYPE_SERVER_ABANDON
 } UdpPacketType;
 
 /**
@@ -40,6 +42,26 @@ typedef struct {
 typedef struct {
     uint32_t hash;      // La signature unique du plateau
     ChessBoard board;   // Le plateau en lui-même
-} UdpBoardPacket;
+} UdpBoardPayload;
+
+/**
+ * @brief Le paquet d'abandon envoyé par le worker
+ */
+typedef struct {
+    int quitter_id;     // L'ID du joueur qui a abandonné
+    Color quitter_color;// La couleur (COLOR_WHITE ou COLOR_BLACK)
+} UdpAbandonPayload;
+
+
+/**
+ * @brief Packet envoyé sur le port de plateau
+ */
+typedef struct {
+    UdpPacketType type; // En-tête de type
+    union {
+        UdpBoardPayload board_state;
+        UdpAbandonPayload abandon_payload;
+    } payload; // Données réelles du packet UDP
+} UdpBoardChannelPacket;
 
 #endif

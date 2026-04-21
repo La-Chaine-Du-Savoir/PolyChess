@@ -40,7 +40,74 @@ bool chess_worker_send_to_server(chessWorker *cw, const chessRequest *req, chess
     return true;
 }
 
+/**
+ * @brief Thread d'arrière-plan chargé d'attendre la fin des processus fils (GameRooms).
+ */
+static void* gameroom_reaper_thread(void* arg) {
+    chessWorker* cw = (chessWorker*)arg;
+    pid_t pid;
+    int status;
 
+    LOG("Reaper thread démarré. En attente de la fin des parties...");
+
+    while (1) {
+        pid = waitpid(-1, &status, 0);
+
+        if (pid > 0) {
+            LOG("GameRoom terminée détectée (PID: %d)", pid);
+
+            // Verrouillage pour éviter un conflit avec le père qui ajoute une GameRoom
+            int room_id = gameroom_manager_remove(&cw->gameroom_manager, pid);
+
+            if (WIFEXITED(status)) {
+                LOG("La GameRoom %d s'est arrêtée proprement.", pid);
+            } else if (WIFSIGNALED(status)) {
+                LOG("Alerte : La GameRoom %d a crashé.", pid);
+                // Prévenir le serveur du crash
+                chessRequest req;
+                chessResponse res;
+                memset(&req, 0, sizeof(chessRequest));
+                req.type = REQ_DECLARE_END_GAME;
+                req.content.declare_end_game_content.game_id = room_id;
+                req.content.declare_end_game_content.history.result = CANCELED;
+                req.content.declare_end_game_content.winner_id = -1;
+
+                if (!chess_worker_send_to_server(cw, &req, &res)) {
+                    LOG("Impossible de prévenir le serveur principal du crash de la salle.");
+                }
+            }
+        }
+    }
+    pthread_exit(NULL);
+}
+
+/**
+ * @brief Thread chargé d'écouter les rapports de fin de partie normaux envoyés par les processus fils.
+ */
+static void* gameroom_ipc_thread(void* arg) {
+    chessWorker* cw = (chessWorker*)arg;
+    declareEndGameRequestContent report;
+
+    LOG("Thread IPC démarré. En attente des rapports de GameRooms...");
+
+    while (read(cw->game_report_pipe[0], &report, sizeof(declareEndGameRequestContent)) > 0) {
+        LOG("Rapport IPC reçu de la GameRoom [%d]. Raison: %d, Gagnant: %d",
+            report.game_id, report.history.result, report.winner_id);
+
+        chessRequest req;
+        chessResponse res;
+        memset(&req, 0, sizeof(chessRequest));
+
+        req.type = REQ_DECLARE_END_GAME;
+        req.content.declare_end_game_content = report;
+
+        // On envoie au serveur avec notre fonction générique (qui s'occupe de l'ouverture/fermeture TCP)
+        if (!chess_worker_send_to_server(cw, &req, &res)) {
+            LOG("Erreur: Impossible de transmettre le rapport de la salle [%d] au serveur principal.", report.game_id);
+        }
+    }
+    return NULL;
+}
 
 /**
  * @brief Initialise le socket d'écoute du worker.
@@ -82,7 +149,7 @@ static bool init_worker_socket(chessWorker *cw, int worker_port) {
  */
 static bool init_worker_threads(chessWorker *cw) {
     // Création du pipe IPC global
-    if (pipe(cw->ipc_pipe) == -1) {
+    if (pipe(cw->game_report_pipe) == -1) {
         LOG("Erreur fatale : Impossible de créer le pipe IPC");
         return false;
     }
@@ -152,38 +219,35 @@ int chess_worker_accept_request(chessWorker *cw, chessRequest *req, socklen_t *a
 }
 
 static void handle_create_gameroom(chessWorker *cw, const createGameRoomRequestContent *data, chessResponse *res){
-    int room_id = data->game_info.id;
 
-    int pipefd[2];
-    CHECK(pipe(pipefd),"Erreur: Impossible de créer le pipe.");
-
+    int gameroom_init_pipe[2];
+    CHECK(pipe(gameroom_init_pipe),"Erreur: Impossible de créer le pipe (gameroom init).");
+    int game_info_pipe[2];
+    CHECK(pipe(game_info_pipe), "Erreur: Impossible de créer le pipe (game info).");
     pid_t pid = fork();
 
     if (pid < 0) {
         LOG("Erreur: Impossible de fork.");
-        close(pipefd[0]);
-        close(pipefd[1]);
+        close(gameroom_init_pipe[0]);
+        close(gameroom_init_pipe[1]);
     }
     // === Initialisation d'un worker_gameroom ===
     else if (pid == 0) {
-        close(pipefd[0]);
-        close(cw->ipc_pipe[0]);
+        close(gameroom_init_pipe[0]);
+        close(game_info_pipe[1]);
+        close(cw->game_report_pipe[0]);
         close(cw->socket);
 
-        char str_room_id[16], str_white_id[16], str_black_id[16], str_pipe_fd[16], str_ipc_pipe[16];
-        snprintf(str_room_id, sizeof(str_room_id), "%d", room_id);
-        snprintf(str_white_id, sizeof(str_white_id), "%d", data->game_info.white_id);
-        snprintf(str_black_id, sizeof(str_black_id), "%d", data->game_info.black_id);
-        snprintf(str_pipe_fd, sizeof(str_pipe_fd), "%d", pipefd[1]);
-        snprintf(str_ipc_pipe, sizeof(str_ipc_pipe), "%d", cw->ipc_pipe[1]);
+        char str_game_info_pipe[16], str_gameroom_init_pipe[16], str_game_report_pipe[16];
+        snprintf(str_game_info_pipe, sizeof(str_game_info_pipe), "%d", game_info_pipe[0]);
+        snprintf(str_gameroom_init_pipe, sizeof(str_gameroom_init_pipe), "%d", gameroom_init_pipe[1]);
+        snprintf(str_game_report_pipe, sizeof(str_game_report_pipe), "%d", cw->game_report_pipe[1]);
 
         char *args[] = {
             "./build/gameroom",
-            str_room_id,
-            str_white_id,
-            str_black_id,
-            str_pipe_fd,
-            str_ipc_pipe,
+            str_game_info_pipe,
+            str_gameroom_init_pipe,
+            str_game_report_pipe,
             NULL
         };
 
@@ -194,16 +258,19 @@ static void handle_create_gameroom(chessWorker *cw, const createGameRoomRequestC
         exit(EXIT_FAILURE);
     }
     else {
-        close(pipefd[1]);
+        close(gameroom_init_pipe[1]);
+        close(game_info_pipe[0]);
+
+        write(game_info_pipe[1], &data->game_info, sizeof(Game));
+        close(game_info_pipe[1]);
 
         struct sockaddr_in gameroom_addr;
-        ssize_t bytes_read = read(pipefd[0], &gameroom_addr, sizeof(gameroom_addr));
-
-        close(pipefd[0]);
+        ssize_t bytes_read = read(gameroom_init_pipe[0], &gameroom_addr, sizeof(gameroom_addr));
+        close(gameroom_init_pipe[0]);
 
         if (bytes_read == sizeof(gameroom_addr)) {
             GameRoomInfo game_room_info = {
-                .game_room_id = room_id,
+                .game_room_id = data->game_info.id,
                 .pid = pid
             };
             gameroom_manager_add_gameroom(&cw->gameroom_manager, &game_room_info);
@@ -212,7 +279,7 @@ static void handle_create_gameroom(chessWorker *cw, const createGameRoomRequestC
             res->content.create_game_content.success = true;
             res->content.create_game_content.port = gameroom_addr.sin_port;
 
-            LOG("GameRoom [%d] créée avec succès (PID: %d).", room_id, pid);
+            LOG("GameRoom [%d] créée avec succès (PID: %d).", data->game_info.id, pid);
 
         } else {
             LOG("Erreur: Le fils n'a pas pu envoyer les ports via le pipe.");
@@ -253,13 +320,13 @@ void chess_worker_free(chessWorker *cw) {
         cw->socket = -1;
     }
 
-    if (cw->ipc_pipe[0] > 0) {
-        close(cw->ipc_pipe[0]);
-        cw->ipc_pipe[0] = -1;
+    if (cw->game_report_pipe[0] > 0) {
+        close(cw->game_report_pipe[0]);
+        cw->game_report_pipe[0] = -1;
     }
-    if (cw->ipc_pipe[1] > 0) {
-        close(cw->ipc_pipe[1]);
-        cw->ipc_pipe[1] = -1;
+    if (cw->game_report_pipe[1] > 0) {
+        close(cw->game_report_pipe[1]);
+        cw->game_report_pipe[1] = -1;
     }
 
     gameroom_manager_free(&cw->gameroom_manager);
