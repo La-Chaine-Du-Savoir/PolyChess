@@ -30,6 +30,15 @@ typedef struct {
 bool chess_worker_init(chessWorker *cw, int worker_port, const char* server_ip, int server_port);
 
 /**
+ * @brief Établit une connexion éphémère au serveur principal, envoie une requête et lit la réponse.
+ * @param cw Pointeur vers le Worker (contenant l'adresse du serveur).
+ * @param req Pointeur vers la requête prête à être envoyée.
+ * @param res Pointeur vers la structure où stocker la réponse du serveur.
+ * @return true si l'échange réseau a réussi de bout en bout, false sinon.
+ */
+bool chess_worker_send_to_server(chessWorker *cw, const chessRequest *req, chessResponse *res);
+
+/**
  * @brief Envoie une requête de déclaration au serveur principal pour se faire enregistrer.
  * @param cw Pointeur vers l'instance du worker.
  * @return true si le serveur a accepté le worker, false sinon.
