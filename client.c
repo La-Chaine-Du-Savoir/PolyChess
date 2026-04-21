@@ -205,6 +205,13 @@ void* ecouter_plateau_udp(void* arguments) {
                     *(args->plateau) = paquet_recu.payload.board_state.board;
 
                     printf("\r\033[K\n=== ÉCHIQUIER ===\n");
+                    if (args->player_color == COLOR_WHITE) {
+                        printf("Tu joues les BLANCS (Tes pièces sont en bas)\n");
+                    } else if (args->player_color == COLOR_BLACK) {
+                        printf("Tu joues les NOIRS (Tes pièces sont en haut)\n");
+                    } else {
+                        printf("Mode Spectateur (Tu observes la partie)\n");
+                    }
                     board_print(args->plateau);
                     
                     GameState state = board_get_state(args->plateau);
