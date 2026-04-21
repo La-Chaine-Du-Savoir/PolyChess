@@ -1,4 +1,5 @@
 #include "chessBoard.h"
+
 #include "chessPiece.h"
 #include "utils.h"
 #include <stdio.h>
@@ -206,7 +207,7 @@ int board_apply_move(ChessBoard* b, const Move* m){
 
 void board_switch_turn(ChessBoard* b){
     b->turn = (b->turn == COLOR_WHITE) ? COLOR_BLACK : COLOR_WHITE;
-    LOG("Turn switched: it's now %s's turn.", b->turn == COLOR_WHITE ? "WHITE" : "BLACK");
+    //LOG("Turn switched: it's now %s's turn.", b->turn == COLOR_WHITE ? "WHITE" : "BLACK");
 }
 
 
@@ -461,7 +462,7 @@ bool board_piece_has_moves(const ChessBoard* b, Vector2 pos){
 }
 
 
-bool board_is_valid_move(const ChessBoard* b, Move *m){
+bool board_is_valid_move(const ChessBoard* b,const Move *m){
     Move buffer[MAX_MOVES_PER_PIECE];
     int count = board_generate_moves(b, m->from, buffer);
 
@@ -554,7 +555,7 @@ void board_print(const ChessBoard* b){
     printf("\n");
 }
 
-bool move_equals(Move *m1, Move *m2) {
+bool move_equals(const Move *m1, const Move *m2) {
     if (m1 == NULL || m2 == NULL) return m1 == m2;
 
     return m1->from.x == m2->from.x &&
@@ -566,4 +567,16 @@ bool move_equals(Move *m1, Move *m2) {
            m1->is_en_passant == m2->is_en_passant &&
            m1->promotion == m2->promotion &&
            (!m1->promotion || m1->promotion_piece == m2->promotion_piece);
+}
+
+uint32_t calculate_board_hash(const ChessBoard *board) {
+    uint32_t hash = 2166136261u; // Offset basis FNV
+    const uint8_t *ptr = (const uint8_t *)board;
+
+    for (size_t i = 0; i < sizeof(ChessBoard); i++) {
+        hash ^= ptr[i];
+        hash *= 16777619u; // FNV prime
+    }
+
+    return hash;
 }

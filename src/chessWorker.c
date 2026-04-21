@@ -1,6 +1,6 @@
 #include "chessWorker.h"
 #include "utils.h"
-#include "gameRoom.h"
+#include "chessGameroom.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -65,9 +65,7 @@ static void* gameroom_reaper_thread(void* arg) {
             LOG("GameRoom terminée détectée (PID: %d)", pid);
 
             // Verrouillage pour éviter un conflit avec le père qui ajoute une GameRoom
-            pthread_mutex_lock(&cw->gameroom_manager.mutex);
             int room_id = gameroom_manager_remove(&cw->gameroom_manager, pid);
-            pthread_mutex_unlock(&cw->gameroom_manager.mutex);
 
             if (WIFEXITED(status)) {
                 LOG("La GameRoom %d s'est arrêtée proprement.", pid);
@@ -87,6 +85,7 @@ static void* gameroom_reaper_thread(void* arg) {
             }
         }
     }
+    pthread_exit(NULL);
 }
 
 /**
@@ -269,7 +268,7 @@ static void handle_create_gameroom(chessWorker *cw, const createGameRoomRequestC
         snprintf(str_ipc_pipe, sizeof(str_ipc_pipe), "%d", cw->ipc_pipe[1]);
 
         char *args[] = {
-            "./worker_gameroom",
+            "./build/gameroom",
             str_room_id,
             str_white_id,
             str_black_id,
@@ -293,17 +292,15 @@ static void handle_create_gameroom(chessWorker *cw, const createGameRoomRequestC
         close(pipefd[0]);
 
         if (bytes_read == sizeof(gameroom_addr)) {
-            pthread_mutex_lock(&cw->gameroom_manager.mutex);
             GameRoomInfo game_room_info = {
                 .game_room_id = room_id,
                 .pid = pid
             };
             gameroom_manager_add_gameroom(&cw->gameroom_manager, &game_room_info);
-            pthread_mutex_unlock(&cw->gameroom_manager.mutex);
 
             res->type = RES_CREATE_GAMEROOM;
             res->content.create_game_content.success = true;
-            res->content.create_game_content.gameroom_address = gameroom_addr;
+            res->content.create_game_content.port = gameroom_addr.sin_port;
 
             LOG("GameRoom [%d] créée avec succès (PID: %d).", room_id, pid);
 

@@ -32,7 +32,9 @@ MAIN_OBJ = $(BUILD_DIR)/main.o
 SERVER_OBJ = $(BUILD_DIR)/server.o
 CLIENT_OBJ = $(BUILD_DIR)/client.o
 WORKER_OBJ = $(BUILD_DIR)/worker.o
-WORKER_GAMEROOM_OBJ = $(BUILD_DIR)/worker_gameroom.o
+GAMEROOM_OBJ = $(BUILD_DIR)/gameroom.o
+SEEDER_OBJ = $(BUILD_DIR)/seedHistory.o
+
 
 # ===================================
 # Exécutables
@@ -41,12 +43,13 @@ CHESS_EXE = $(BUILD_DIR)/chess
 SERVER_EXE = $(BUILD_DIR)/server
 CLIENT_EXE = $(BUILD_DIR)/client
 WORKER_EXE = $(BUILD_DIR)/worker
-WORKER_GAMEROOM_EXE = $(BUILD_DIR)/worker_gameroom
+GAMEROOM_EXE = $(BUILD_DIR)/gameroom
+SEEDER_EXE = $(BUILD_DIR)/seeder
 
 # ===================================
 # Règles principales
 # ===================================
-all: print_mode $(CHESS_EXE) $(SERVER_EXE) $(CLIENT_EXE) $(WORKER_EXE) $(WORKER_GAMEROOM_EXE)
+all: print_mode $(CHESS_EXE) $(SERVER_EXE) $(CLIENT_EXE) $(WORKER_EXE) $(GAMEROOM_EXE) $(SEEDER_EXE)
 
 print_mode:
 	@echo "-------------------------------------------"
@@ -71,7 +74,10 @@ $(WORKER_EXE): $(WORKER_OBJ) $(COMMON_OBJS)
 	$(CC) $^ -o $@ $(LDFLAGS)
 
 # Liaison de l'exécutable Worker (gameroom)
-$(WORKER_GAMEROOM_EXE): $(WORKER_GAMEROOM_OBJ) $(COMMON_OBJS)
+$(GAMEROOM_EXE): $(GAMEROOM_OBJ) $(COMMON_OBJS)
+	$(CC) $^ -o $@ $(LDFLAGS)
+
+$(SEEDER_EXE): $(SEEDER_OBJ) $(COMMON_OBJS)
 	$(CC) $^ -o $@ $(LDFLAGS)
 
 # Compilation des fichiers objets depuis le dossier src/

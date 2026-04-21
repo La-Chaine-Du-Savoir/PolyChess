@@ -61,7 +61,7 @@ typedef struct  {
 
 typedef struct {
     bool success;
-    struct sockaddr_in gameroom_address;
+    in_port_t port;
 } createGameRoomResponseContent;
 
 typedef struct {
@@ -110,6 +110,7 @@ typedef struct {
     bool success;
     int chat_udp_port;
     int board_udp_port;
+    Color player_color;
 } joinGameRoomResponseContent;
 
 typedef enum {

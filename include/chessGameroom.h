@@ -8,6 +8,7 @@
 #include "chessRequest.h"
 #include "chessResponse.h"
 #include "list.h"
+#include "gameroomUdpPackets.h"
 
 /**
  * @brief Représente un salon de jeu (GameRoom) gérant une partie d'échecs, 
@@ -17,20 +18,26 @@ typedef struct {
     int game_room_id;                        /**< Id du salon de jeu */
     int white_player_id;                     /**< Id du joueur blanc */
     int black_player_id;                     /**< Id du joueur noir */
-    int winner_id;                           /**< Id du gagnant de la partie */
+    int winner_id;                           /**< Id du gagnant de la partie (-1 si en cours) */
+
+    bool is_running;                         /**< Vaut true tant que la salle doit tourner. Synchronise l'arrêt des threads. */
+
     List viewers;                            /**< liste contenant tous les ids des joueurs présents dans le salon (joueurs + spectateurs) */
     ChessBoard *board;                       /**< Pointeur vers l'état actuel de l'échiquier */
 
-    int socket;                              /**< Descripteur de socket du salon */
-    struct sockaddr_in address;              /**< Adresse réseau du salon */
+    int socket;                              /**< Descripteur de socket TCP du salon */
+    struct sockaddr_in address;              /**< Adresse réseau TCP du salon */
 
-    int chat_udp_socket;                     /**< Descripteur de socket du chat */
-    struct sockaddr_in chat_broadcast_addr;  /**< Adresse réseau du chat */
+    int chat_udp_socket;                     /**< Descripteur de socket du chat UDP */
+    struct sockaddr_in chat_broadcast_addr;  /**< Adresse réseau du chat UDP */
 
-    int board_udp_socket;                    /**< Descripteur de socket de diffusion du match en temp réel */
-    struct sockaddr_in board_broadcast_addr;/**< Adresse réseau de la diffusion */
+    int board_udp_socket;                    /**< Descripteur de socket de diffusion UDP du match en temps réel */
+    struct sockaddr_in board_broadcast_addr; /**< Adresse réseau de la diffusion UDP */
 
-    int player_connected_counter;    /**< compteur des joueurs connectés pour le timeout */
+    int player_connected_counter;            /**< compteur des joueurs connectés pour le timeout TCP */
+
+    pthread_mutex_t mutex;                   /**< Mutex protégeant l'accès concurrent au plateau et à la liste */
+
 } GameRoom;
 
 /**
@@ -46,22 +53,6 @@ typedef struct {
     struct sockaddr_in board_udp_address; /**< IP et Port public pour envoyer le plateau */
     bool board_ready;                     /**< true si le serveur a reçu le packet d'initialisation sur le port plateau */
 } ViewerInfo;
-
-/**
- * @brief Identifie le canal UDP concerné.
- */
-typedef enum {
-    CHANNEL_CHAT,
-    CHANNEL_BOARD
-} UdpChannel;
-
-/**
- * @brief Structure du tout premier paquet envoyé par le client sur chaque port UDP
- * pour initialiser le routage NAT.
- */
-typedef struct {
-    int user_id;
-} UdpHelloPacket;
 
 /**
  * @brief Initialise un salon de jeu avec ses paramètres par défaut.
@@ -120,28 +111,30 @@ int gameroom_accept_request(GameRoom *game_room, chessRequest *req, struct socka
 void gameroom_process_request(GameRoom *game_room, const chessRequest *req, chessResponse *res);
 
 /**
- * @brief Écoute sur un socket UDP, intercepte le paquet HELLO d'un client,
- * et met à jour ses coordonnées réseau publiques dans le salon.
- * * @param game_room Pointeur vers le salon de jeu.
- * @param udp_socket Le descripteur du socket à lire.
- * @param channel Le canal correspondant à ce socket (Chat ou Plateau).
+ * @brief Enregistre les coordonnées réseau UDP d'un client dans le salon de jeu.
+ * @param game_room Pointeur vers l'instance de salon de jeu.
+ * @param user_id Identifiant du joueur.
+ * @param client_addr Pointeur vers l'adresse source UDP du client.
+ * @param channel Le canal UDP à initialiser (CHANNEL_CHAT ou CHANNEL_BOARD).
  */
-void gameroom_handle_udp_hello(GameRoom *game_room, int udp_socket, UdpChannel channel);
+void gameroom_register_udp_client(GameRoom *game_room, int user_id, struct sockaddr_in *client_addr, UdpChannel channel);
 
 
 /**
- * @brief Diffuse un message de chat à tous les joueurs prêts dans le salon.
+ * @brief Diffuse un paquet UDP contenant un message de chat à tous les joueurs prêts.
  * @param game_room Pointeur vers le salon.
- * @param msg Le message sous forme de chaîne de caractères (null-terminated).
+ * @param packet_data Le paquet structuré sous forme d'octets bruts (buffer).
+ * @param packet_size La taille du paquet en octets.
+ * @param sender_id L'ID de l'expéditeur du message.
  */
-static void broadcast_message(GameRoom *game_room, char *msg);
+void gameroom_broadcast_chat_packet(GameRoom *game_room, const char *packet_data, size_t packet_size, int sender_id);
 
 
 /**
  * @brief Diffuse l'état actuel de l'échiquier à tous les joueurs prêts.
  * @param game_room Pointeur vers le salon.
  */
-static void broadcast_board(GameRoom *game_room);
+void gameroom_broadcast_board_packet(GameRoom *game_room);
 
 
 /**
@@ -153,10 +146,16 @@ static void broadcast_board(GameRoom *game_room);
 int gameroom_index_of_viewer(GameRoom* game_room, int viewer_id);
 
 /**
- * @brief Lance la boucle principale de la salle de jeu (TCP).
- * Bloque jusqu'à la fin de la partie ou l'expiration du délai de connexion.
+ * @brief Attend que les deux joueurs se connectent au salon.
  * @param game_room Pointeur vers le salon.
- * @return True si la partie est arrivée à complétion, False sinon
+ * @return true si les deux joueurs sont connectés à temps, false en cas de timeout ou d'erreur.
+ */
+bool gameroom_wait_for_players(GameRoom *game_room);
+
+/**
+ * @brief Boucle principale de la partie une fois les joueurs présents.
+ * @param game_room Pointeur vers le salon.
+ * @return true si la partie s'est terminée avec un gagnant/égalité, false en cas d'erreur.
  */
 bool gameroom_run(GameRoom *game_room);
 

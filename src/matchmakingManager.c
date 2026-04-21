@@ -143,8 +143,6 @@ static void start_game(MatchmakingManager *mm, PlayerInfo user1, PlayerInfo user
     LOG("Starting game between %s and %s", user1.username, user2.username);
 
     Game new_game = {0};
-    new_game.pool_id = pool_id;
-    new_game.pool_type = pool_type;
     new_game.id = game_registry_get_next_id(mm->game_registry);
     new_game.white_id = user1.id;
     size_t max_len = sizeof(user1.username) - 1;
@@ -163,6 +161,7 @@ static void start_game(MatchmakingManager *mm, PlayerInfo user1, PlayerInfo user
     if (!game_registry_add_game(mm->game_registry, new_game)) {
         LOG("Impossible d'enregistrer la partie %d dans le registre", new_game.id);
     }
+
 }
 
 bool matchmaking_manager_add_player(MatchmakingManager *mm, PlayerInfo player, int pool_id) {
@@ -222,6 +221,7 @@ bool matchmaking_manager_add_player(MatchmakingManager *mm, PlayerInfo player, i
     pthread_mutex_unlock(&mm->mutex_pools);
     
     return success;
+
 }
 
 bool matchmaking_manager_add_winner(MatchmakingManager *mm, int user_id, int pool_id){

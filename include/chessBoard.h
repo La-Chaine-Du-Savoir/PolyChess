@@ -1,6 +1,8 @@
 #ifndef CHESS_BOARD_H
 #define CHESS_BOARD_H
 
+#include <stdint.h>
+
 #include "chessPiece.h"
 #include "utils.h"
 
@@ -19,7 +21,7 @@ typedef struct {
 
 
 // Retourne true si les deux mouvements sont égaux
-bool move_equals(Move *m1, Move *m2);
+bool move_equals(const Move *m1, const Move *m2);
 
 
 typedef struct {
@@ -77,7 +79,7 @@ int board_generate_moves(const ChessBoard* b, Vector2 pos, Move buffer[MAX_MOVES
 bool board_piece_has_moves(const ChessBoard* b, Vector2 pos);
 
 // Retourne true si le mouvement donné en paramètre est valide
-bool board_is_valid_move(const ChessBoard* b, Move *m);
+bool board_is_valid_move(const ChessBoard* b, const Move *m);
 
 typedef enum {
     GAME_ONGOING = 0,
@@ -106,5 +108,8 @@ static inline int board_vec_to_idx(Vector2 pos) {
 static inline Vector2 board_idx_to_vec(int index) {
     return (Vector2){ .x = index % 8, .y = index / 8 };
 }
+
+// Crée une signature unique hash pour le plateau
+uint32_t calculate_board_hash(const ChessBoard *board);
 
 #endif

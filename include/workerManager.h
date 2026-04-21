@@ -78,22 +78,4 @@ void worker_manager_free(WorkerManager *wm);
 
 bool worker_manager_start_game(WorkerManager *wm, Game *game);
 
-/**
- * @brief Assigne un worker disponible et prépare le lancement d'une partie.
- *
- * Sélectionne un worker selon la stratégie round-robin et retourne son
- * adresse via `out_worker`. La fonction renvoie true lorsque l'assignation
- * est réussie et faux sinon.
- *
- * @param wm Pointeur vers le manager de workers.
- * @param white_id Identifiant du joueur blanc.
- * @param white_username Pseudo du joueur blanc
- * @param black_id Identifiant du joueur noir.
- * @param black_username Pseudo du joueur noir
- * @param out_worker Pointeur vers structure qui recevra l'adresse du worker
- *                   assigné (écriture par la fonction).
- * @return true si un worker a été trouvé et assigné, false sinon.
- */
-bool worker_manager_launch_game(WorkerManager *wm, int white_id, const char white_username[30], int black_id, const char black_username[30], struct sockaddr_storage *out_worker);
-
 #endif
