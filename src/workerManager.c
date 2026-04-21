@@ -305,10 +305,10 @@ bool worker_manager_start_game(WorkerManager *wm, Game *game){
                    &worker_addr,
                    sizeof(struct sockaddr_in));
             if(game->game_room_address.ss_family == AF_INET){
-                struct sockaddr_in * temp = &game->game_room_address;
+                struct sockaddr_in * temp = (struct sockaddr_in *) &game->game_room_address;
                 temp->sin_port = res.content.create_game_content.port;
             }else{
-                struct sockaddr_in6 * temp = &game->game_room_address;
+                struct sockaddr_in6 * temp = (struct sockaddr_in6 *) &game->game_room_address;
                 temp->sin6_port = res.content.create_game_content.port;
             }
             LOG("Game %d started on worker %s", game->id, worker_label);

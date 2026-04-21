@@ -27,7 +27,6 @@ typedef enum {
     REQ_MOVE_PIECE,
     REQ_JOIN_GAME_ROOM,
     REQ_LEAVE_GAME_ROOM,
-    REQ_TERMINATE_GAME_ROOM,
     REQ_ABANDON_GAME,
 
     // Commune
@@ -117,18 +116,6 @@ typedef struct
     Move move;
 } movePieceRequestContent;
 
-typedef enum {
-    GAMEROOM_FAILURE,
-    PLAYER_NOT_CONNECTED,
-    GAME_FINISHED,
-} GameRoomTerminationType;
-
-typedef struct {
-    int game_id;
-    GameRoomTerminationType termination_type;
-    int winner_id;
-} terminateGameRoomRequestContent;
-
 typedef union {
     registerRequestContent register_content;
     loginRequestContent login_content;
@@ -144,7 +131,6 @@ typedef union {
     joinGameRoomRequestContent join_game_content;
     abandonGameRequestContent abandon_game_content;
     leaveGameRoomRequestContent leave_game_content;
-    terminateGameRoomRequestContent terminate_game_room_request_content;
     movePieceRequestContent move_piece_content;
     getUserInfoRequestContent get_user_info_content;
 }chessRequestContent;

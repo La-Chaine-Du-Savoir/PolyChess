@@ -115,34 +115,40 @@ void* udp_board_thread_func(void* arg) {
 
 int main(int argc, char *argv[]) {
     // Vérification du nombre d'arguments
-    if (argc < 6) {
-        fprintf(stderr, "Usage: %s <room_id> <white_id> <black_id> <init_pipe_fd> <ipc_pipe_fd>\n", argv[0]);
+    if (argc < 4) {
+        fprintf(stderr, "Usage: %s <game_info_pipe_fd> <gameroom_init_pipe_fd> <game_report_pipe_fd>\n", argv[0]);
         return EXIT_FAILURE;
     }
 
-    // Récupération des données
-    int room_id = atoi(argv[1]);
-    int white_id = atoi(argv[2]);
-    int black_id = atoi(argv[3]);
-    int init_pipe_fd = atoi(argv[4]);
-    int ipc_pipe_fd = atoi(argv[5]);
+    // Récupération des descripteurs
+    int game_info_pipe_fd = atoi(argv[1]);
+    int gameroom_init_pipe_fd = atoi(argv[2]);
+    int game_report_pipe_fd = atoi(argv[3]);
 
-    LOG("ETAPE 1 : GameRoom [%d] binaire démarré (White: %d, Black: %d)", room_id, white_id, black_id);
+    Game game_info;
+    ssize_t bytes_read = read(game_info_pipe_fd, &game_info, sizeof(Game));
+    close(game_info_pipe_fd);
+
+    if (bytes_read != sizeof(Game)) {
+        LOG("Erreur fatale : Impossible de lire la structure Game depuis le Worker.");
+        return EXIT_FAILURE;
+    }
+
+    LOG("ETAPE 1 : GameRoom [%d] binaire démarré (White: %d, Black: %d)", game_info.id, game_info.white_id, game_info.black_id);
 
     // Initialisation
     GameRoom game_room;
     LOG("ETAPE 2 : Appel de gameroom_init()...");
-    gameroom_init(&game_room, white_id, black_id);
-    game_room.game_room_id = room_id;
+    gameroom_init(&game_room, &game_info);
 
     LOG("ETAPE 3 : gameroom_init() a survécu ! Extraction de l'adresse...");
     struct sockaddr_in gameroom_addr = game_room.address;
 
-    LOG("ETAPE 4 : Envoi des données dans le pipe FD %d...", init_pipe_fd);
-    ssize_t bytes_written = write(init_pipe_fd, &gameroom_addr, sizeof(gameroom_addr));
+    LOG("ETAPE 4 : Envoi des données dans le pipe FD %d...", gameroom_init_pipe_fd);
+    ssize_t bytes_written = write(gameroom_init_pipe_fd, &gameroom_addr, sizeof(gameroom_addr));
 
     LOG("ETAPE 5 : Bytes écrits : %zd / %zu", bytes_written, sizeof(gameroom_addr));
-    close(init_pipe_fd);
+    close(gameroom_init_pipe_fd);
 
     if (bytes_written != sizeof(gameroom_addr)) {
         LOG("ERREUR FATALE : Échec de l'écriture dans le pipe.");
@@ -174,19 +180,34 @@ int main(int argc, char *argv[]) {
     }
 
     LOG("ETAPE 7 : Fin de partie. Préparation du rapport IPC...");
-    terminateGameRoomRequestContent final_report;
-    final_report.game_id = room_id;
+    declareEndGameRequestContent end_report;
+    end_report.game_id = game_room.game_room_id;
 
     if (game_finished) {
-        final_report.termination_type = GAME_FINISHED;
-        final_report.winner_id = game_room.winner_id;
+        if (game_room.winner_id == 0)
+        {
+            chess_history_set_result(game_room.chess_history, DRAW);
+        }
+        else if (game_room.winner_id == game_room.white_player_id)
+        {
+            chess_history_set_result(game_room.chess_history, WHITE_WINS);
+        }
+        else
+        {
+            chess_history_set_result(game_room.chess_history, BLACK_WINS);
+        }
+
+        end_report.winner_id = game_room.winner_id;
+
     } else {
-        final_report.termination_type = game_room.player_connected_counter < 2 ? PLAYER_NOT_CONNECTED : GAMEROOM_FAILURE;
-        final_report.winner_id = -1;
+        chess_history_set_result(game_room.chess_history, CANCELED);
+        end_report.winner_id = -1;
     }
 
-    write(ipc_pipe_fd, &final_report, sizeof(terminateGameRoomRequestContent));
-    close(ipc_pipe_fd);
+    end_report.history = *game_room.chess_history;
+
+    write(game_report_pipe_fd, &end_report, sizeof(declareEndGameRequestContent));
+    close(game_report_pipe_fd);
 
     gameroom_terminate(&game_room);
     LOG("ETAPE 8 : Fermeture propre de la GameRoom.");
