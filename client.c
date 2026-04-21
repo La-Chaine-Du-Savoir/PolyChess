@@ -435,7 +435,16 @@ int main(int argc, char *argv[]) {
                                             if (strcmp(coup_texte, "quit") == 0 || strcmp(coup_texte, "quitter") == 0) {
                                                 printf("Tu as quitté la partie.\n");
                                                 partie_en_cours = false;
-                                                // TODO: Envoyer REQ_ABANDON_GAME au serveur
+                                                // Requête d'abandon
+                                                chessRequest abandon_req;
+                                                abandon_req.type = REQ_ABANDON_GAME;
+                                                abandon_req.content.abandon_game_content.user_id = client.current_user_id;
+                                                chessResponse abandon_res;
+                                                if (send_request_and_get_response(&salon_client, &abandon_req, &abandon_res)) {
+                                                    if (abandon_res.type == RES_ABANDON_GAME && abandon_res.content.abandon_game_content.success) {
+                                                        printf("[+] L'abandon a été enregistré. Ton adversaire remporte la victoire.\n");
+                                                    }
+                                                }
                                                 break;
                                             }
 
