@@ -3,8 +3,11 @@
 #include "utils.h"
 #include <stddef.h>
 #include <string.h>
+#include <stdlib.h>
+#include <time.h>
 
 bool matchmaking_manager_init(MatchmakingManager *mm, WorkerManager *wm, GameRegistry *gr){
+    srand(time(NULL));
     mm->worker_manager = wm;
     mm->game_registry = gr;
     
@@ -146,13 +149,24 @@ static void start_game(MatchmakingManager *mm, PlayerInfo user1, PlayerInfo user
     new_game.pool_id = pool_id;
     new_game.pool_type = pool_type;
     new_game.id = game_registry_get_next_id(mm->game_registry);
-    new_game.white_id = user1.id;
-    size_t max_len = sizeof(user1.username) - 1;
-    strncpy(new_game.white_username, user1.username, max_len);
+
+    PlayerInfo white_player, black_player;
+
+    if (rand() % 2 == 0) {
+        white_player = user1;
+        black_player = user2;
+    } else {
+        white_player = user2;
+        black_player = user1;
+    }
+
+    new_game.white_id = white_player.id;
+    size_t max_len = sizeof(white_player.username) - 1;
+    strncpy(new_game.white_username, white_player.username, max_len);
     new_game.white_username[max_len] = '\0';
     
-    new_game.black_id = user2.id;
-    strncpy(new_game.black_username, user2.username, max_len);
+    new_game.black_id = black_player.id;
+    strncpy(new_game.black_username, black_player.username, max_len);
     new_game.black_username[max_len] = '\0';
 
     if (!worker_manager_start_game(mm->worker_manager, &new_game)) {
