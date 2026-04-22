@@ -164,3 +164,28 @@ bool chess_client_get_assigned_game(chessClient *client, struct sockaddr_storage
 
     return false;
 }
+
+bool chess_client_create_tournament(chessClient *client, int player_count, int *out_tournament_id) {
+    chessRequest req;
+    memset(&req, 0, sizeof(chessRequest));
+
+    req.type = REQ_CREATE_TOURNAMENT;
+    req.content.create_tournament_content.user_id = client->current_user_id;
+    req.content.create_tournament_content.player_count = player_count;
+
+    chessResponse res;
+    if (!send_request_and_get_response(client, &req, &res)) {
+        printf("Erreur réseau lors de la création du tournoi.\n");
+        return false;
+    }
+
+    if (res.type == RES_CREATE_TOURNAMENT && res.content.create_tournament_content.success) {
+        if (out_tournament_id) {
+            *out_tournament_id = res.content.create_tournament_content.tournament_id;
+        }
+        return true;
+    }
+
+    printf("Le serveur a refusé la création du tournoi.\n");
+    return false;
+}

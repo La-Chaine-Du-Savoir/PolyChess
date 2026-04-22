@@ -288,11 +288,37 @@ bool matchmaking_manager_add_winner(MatchmakingManager *mm, int user_id, int poo
     pthread_mutex_unlock(&mm->mutex_pools);
 
     if(new_matches_pending <= 0){
-        //TODO lancer nouvelle manche tournoi
+        // Lancer la nouvelle manche du tournoi
+        pthread_mutex_lock(&mm->mutex_pools);
+        pthread_mutex_lock(&target_pool->mutex);
+        
+        if (count_next_round_players >= 2) {
+            // Déplacer les joueurs de next_round vers active et vider next_round
+            target_pool->active_players.length = 0;
+            for (size_t i = 0; i < target_pool->next_round_players.length; i++) {
+                PlayerInfo player;
+                if (list_get(&target_pool->next_round_players, &player, i)) {
+                    list_append(&target_pool->active_players, &player);
+                }
+            }
+            target_pool->next_round_players.length = 0;
+            
+            // Lancer la nouvelle manche
+            target_pool->matches_pending = target_pool->active_players.length / 2;
+            for (int i = 0; i < target_pool->matches_pending; i++) {
+                PlayerInfo p1, p2;
+                if (!list_pop(&target_pool->active_players, &p1, 0)) break;
+                if (!list_pop(&target_pool->active_players, &p2, 0)) break;
+                start_game(mm, p1, p2, target_pool->id, target_pool->type);
+            }
+        }
+        
+        pthread_mutex_unlock(&target_pool->mutex);
+        pthread_mutex_unlock(&mm->mutex_pools);
     }
 
     if(count_next_round_players <= 1){
-        //TODO fin du tournoi
+        LOG("Tournoi %d terminé", pool_id);
     }
 
     return true;

@@ -39,6 +39,10 @@ bool chess_client_join_matchmaking(chessClient *client, PoolType pool_type, int 
 // True si une partie a été trouvée et assignée, False sinon
 bool chess_client_get_assigned_game(chessClient *client, struct sockaddr_storage *out_worker_addr);
 
+// Demande au serveur de créer un tournoi
+// Renvoie true si le tournoi a été créé avec succès
+bool chess_client_create_tournament(chessClient *client, int player_count, int *out_tournament_id);
+
 // Envoie une requête réseau générique et attend la réponse
 bool send_request_and_get_response(const chessClient *client, const chessRequest *req, chessResponse *res);
 #endif

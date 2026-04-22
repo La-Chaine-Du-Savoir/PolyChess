@@ -10,6 +10,14 @@
 #include <pthread.h>
 #include "gameroomUdpPackets.h"
 
+// Déclarations des fonctions
+void rejoindre_matchmaking(chessClient *client, PoolType type, int pool_id);
+void lancer_partie(chessClient *client, const char *salon_ip, int salon_port);
+void prochaine_etape_tournoi(chessClient *client);
+void afficher_historique(chessClient *client);
+void afficher_profil(chessClient *client);
+void rejoindre_spectateur(chessClient *client);
+
 // Structs et utilitaires
 //------------------------
 
@@ -397,6 +405,66 @@ void lancer_partie(chessClient *client, const char *salon_ip, int salon_port) {
     close(udp_sock);
 }
 
+void prochaine_etape_tournoi(chessClient *client) {
+    printf("\n[ ] En attente du prochain match du tournoi...\n");
+    fflush(stdout);
+
+    struct sockaddr_storage adresse_salon;
+    while (true) {
+        sleep(2);
+        printf(".");
+        fflush(stdout);
+        
+        if (chess_client_get_assigned_game(client, &adresse_salon)) {
+            printf("\n\n[+] PROCHAIN MATCH TROUVÉ !\n");
+            char salon_ip[INET_ADDRSTRLEN] = "";
+            int salon_port = 0;
+
+            if (adresse_salon.ss_family == AF_INET) {
+                struct sockaddr_in *s = (struct sockaddr_in *)&adresse_salon;
+                inet_ntop(AF_INET, &s->sin_addr, salon_ip, sizeof(salon_ip));
+                salon_port = ntohs(s->sin_port);
+            }
+            
+            // Fix Localhost
+            if (strcmp(salon_ip, "0.0.0.0") == 0) strcpy(salon_ip, "127.0.0.1");
+
+            printf("[ ] Redirection vers le salon de jeu sur %s:%d...\n", salon_ip, salon_port);
+            lancer_partie(client, salon_ip, salon_port);
+            break;
+        }
+    }
+}
+
+void creer_tournoi(chessClient *client) {
+    printf("\n[ ] Création d'un nouveau tournoi...\n");
+    
+    int player_count;
+    printf("Nombre de joueurs (puissance de 2 : 2, 4, 8, 16, 32, ...) : ");
+    if (scanf("%d", &player_count) != 1) {
+        printf("[-] Entrée invalide.\n");
+        while(getchar() != '\n');
+        return;
+    }
+    while(getchar() != '\n');
+    
+    // Vérification que c'est une puissance de 2 et >= 2
+    if (player_count < 2 || (player_count & (player_count - 1)) != 0) {
+        printf("[-] Le nombre doit être une puissance de 2 (2, 4, 8, 16, ...).\n");
+        return;
+    }
+    
+    int tournament_id = -1;
+    if (!chess_client_create_tournament(client, player_count, &tournament_id)) {
+        printf("[-] La création du tournoi a échoué.\n");
+        return;
+    }
+    
+    printf("[+] Tournoi créé avec succès ! ID du tournoi : %d\n", tournament_id);
+    printf("[ ] Rejoignez automatiquement ce tournoi...\n");
+    rejoindre_matchmaking(client, POOL_TOURNAMENT, tournament_id);
+}
+
 void rejoindre_matchmaking(chessClient *client, PoolType type, int pool_id) {
     printf("\n[ ] Inscription au matchmaking...\n");
     if (!chess_client_join_matchmaking(client, type, pool_id)) {
@@ -434,7 +502,7 @@ void rejoindre_matchmaking(chessClient *client, PoolType type, int pool_id) {
 }
 
 // Stats et historique
-//------------------------
+//------------------------o nommée
 
 void afficher_historique(chessClient *client) {
     printf("\n[ ] Récupération de l'historique...\n");
@@ -625,7 +693,7 @@ int main(int argc, char *argv[]) {
     bool online = true;
     while (online) {
         int menu;
-        printf("\n=== MENU PRINCIPAL ===\n1) Partie Rapide\n2) Rejoindre un tournoi\n3) Rejoindre un salon (Spécifique)\n4) Historique\n5) Profil\n6) Déconnexion\nChoix : ");
+        printf("\n=== MENU PRINCIPAL ===\n1) Partie Rapide\n2) Créer un tournoi\n3) Rejoindre un tournoi\n4) Prochaine étape du tournoi\n5) Rejoindre un salon (Spécifique)\n6) Historique\n7) Profil\n8) Déconnexion\nChoix : ");
         if (scanf("%d", &menu) != 1) { while(getchar() != '\n'); continue; }
         while(getchar() != '\n');
 
@@ -634,21 +702,30 @@ int main(int argc, char *argv[]) {
                 rejoindre_matchmaking(&client, POOL_OPEN, 1); 
                 break;
             case 2: 
+                creer_tournoi(&client); 
+                break;
+            case 3: 
                 printf("ID du tournoi : ");
                 int id;
                 if (scanf("%d", &id) == 1) rejoindre_matchmaking(&client, POOL_TOURNAMENT, id);
                 while(getchar() != '\n');
                 break;
-            case 3: 
-                rejoindre_spectateur(&client);
-                break;
-            case 4: 
-                afficher_historique(&client); 
+            case 4:
+                printf("ID du tournoi : ");
+                int tournament_id;
+                if (scanf("%d", &tournament_id) == 1) prochaine_etape_tournoi(&client);
+                while(getchar() != '\n');
                 break;
             case 5: 
-                afficher_profil(&client); 
+                rejoindre_spectateur(&client);
                 break;
             case 6: 
+                afficher_historique(&client); 
+                break;
+            case 7: 
+                afficher_profil(&client); 
+                break;
+            case 8: 
                 printf("À bientôt !\n"); 
                 online = false; 
                 break;
