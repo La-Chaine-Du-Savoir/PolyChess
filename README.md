@@ -1,93 +1,93 @@
-# Projet Echecs Online
+**English** | [Français](./README.fr.md)
+# PolyChess - Online Chess Project
 
-Ce projet, réalisé dans un cadre universitaire, est une application de jeu d'échecs en ligne basée sur une architecture client-serveur distribuée.
+This project, created in a university setting, is an online chess game application based on a distributed client-server architecture.
 
 ## Architecture
 
-Le système est composé de plusieurs entités qui communiquent entre elles :
+The system consists of several entities that communicate with each other:
 
-1.  **Serveur Principal (`server`)**: C'est le point d'entrée de l'application. Il gère l'authentification des utilisateurs, le matchmaking, et la répartition de la charge en déléguant la création des parties à des `workers`.
-2.  **Workers (`worker`)**: Ce sont des processus esclaves qui s'enregistrent auprès du serveur principal. Leur rôle est de lancer et de superviser les salles de jeu (`gameroom`) sur demande du serveur. Cette approche permet de distribuer la charge et d'isoler les parties les unes des autres.
-3.  **Salles de Jeu (`gameroom`)**: Chaque salle de jeu est un processus indépendant qui gère une seule partie d'échecs. Elle communique directement avec les deux joueurs via UDP pour la transmission des coups et du tchat en temps réel.
-4.  **Client (`client`)**: L'application cliente en ligne de commande que les utilisateurs lancent pour se connecter au serveur, trouver une partie, et jouer.
-5.  **Seeder (`seeder`)**: Un utilitaire pour peupler la base de données avec des utilisateurs et des historiques de parties de test.
+1. **Main Server (`server`)**: The entry point of the application. It handles user authentication, matchmaking, and load balancing by delegating game creation to `workers`.
+2. **Workers (`worker`)**: Slave processes that register with the main server. Their role is to launch and supervise game rooms (`gameroom`) at the server's request. This approach distributes the load and isolates games from one another.
+3. **Game Rooms (`gameroom`)**: Each game room is an independent process that manages a single chess game. It communicates directly with both players over UDP for transmitting moves and chat in real time.
+4. **Client (`client`)**: The command-line client application that users launch to connect to the server, find a game, and play.
+5. **Seeder (`seeder`)**: A utility to populate the database with test users and game histories.
 
-## Prérequis
+## Prerequisites
 
-- Un compilateur C (testé avec `gcc`)
-- L'utilitaire `make`
-- `pthread` pour la gestion des threads
+- A C compiler (tested with `gcc`)
+- The `make` utility
+- `pthread` for thread management
 
 ## Compilation
 
-Un `Makefile` est fourni pour automatiser la compilation.
+A `Makefile` is provided to automate compilation.
 
-- **Pour compiler tous les exécutables** (mode DEBUG par défaut) :
+- **To compile all executables** (DEBUG mode by default):
   ```bash
   make
   ```
-- **Pour compiler en mode RELEASE** (avec optimisations) :
+- **To compile in RELEASE mode** (with optimizations):
   ```bash
   make DEBUG=0
   ```
-- **Pour nettoyer les fichiers de compilation** :
+- **To clean build files**:
   ```bash
   make clean
   ```
-Tous les exécutables seront générés dans le répertoire `build/`.
+All executables will be generated in the `build/` directory.
 
-## Utilisation
+## Usage
 
-Voici comment lancer et utiliser l'application.
+Here is how to launch and use the application.
 
-### 1. Lancer le Serveur Principal
+### 1. Start the Main Server
 
-Le serveur doit être lancé en premier. Il écoute les connexions des clients et des workers.
+The server must be started first. It listens for connections from clients and workers.
 
 ```bash
 ./build/server -p <port> -n <threads>
 ```
-- `-p <port>`: (Optionnel) Le port d'écoute du serveur. Si non spécifié, un port sera assigné automatiquement.
-- `-n <threads>`: (Optionnel) Le nombre de threads à utiliser pour traiter les requêtes des clients (défaut: 5).
+- `-p <port>`: (Optional) The server's listening port. If not specified, a port will be assigned automatically.
+- `-n <threads>`: (Optional) The number of threads to use to handle client requests (default: 5).
 
-### 2. Lancer un ou plusieurs Workers
+### 2. Start One or More Workers
 
-Les workers doivent connaître l'adresse du serveur pour s'y enregistrer.
-
-```bash
-./build/worker -si <ip_serveur> -sp <port_serveur> -p <port_worker>
-```
-- `-si <ip_serveur>`: (Optionnel) L'adresse IP du serveur principal (défaut: `127.0.0.1`).
-- `-sp <port_serveur>`: (Optionnel) Le port du serveur principal (défaut: `8080`).
-- `-p <port_worker>`: (Optionnel) Le port sur lequel le worker écoutera les ordres du serveur. Si non spécifié, un port sera assigné automatiquement.
-
-### 3. Lancer le Client
-
-Chaque joueur lance une instance du client pour se connecter.
+Workers need to know the server's address in order to register with it.
 
 ```bash
-./build/client <ip_serveur> <port_serveur>
+./build/worker -si <server_ip> -sp <server_port> -p <worker_port>
 ```
-- `<ip_serveur>`: L'adresse IP du serveur principal.
-- `<port_serveur>`: Le port du serveur principal.
+- `-si <server_ip>`: (Optional) The IP address of the main server (default: `127.0.0.1`).
+- `-sp <server_port>`: (Optional) The port of the main server (default: `8080`).
+- `-p <worker_port>`: (Optional) The port on which the worker will listen for commands from the server. If not specified, a port will be assigned automatically.
 
-Une fois connecté, le client présente un menu interactif permettant de :
-- S'inscrire ou se connecter.
-- Rejoindre le matchmaking pour trouver un adversaire.
-- Consulter son profil et l'historique de ses parties.
-- Regarder des parties en tant que spectateur.
+### 3. Start the Client
 
-### 4. Utilitaire `seeder`
+Each player launches an instance of the client to connect.
 
-Pour remplir les fichiers `users.data` et `histories.data` avec des données de test (utilisateurs, parties pré-enregistrées), exécutez :
+```bash
+./build/client <server_ip> <server_port>
+```
+- `<server_ip>`: The IP address of the main server.
+- `<server_port>`: The port of the main server.
+
+Once connected, the client displays an interactive menu that allows you to:
+- Register or log in.
+- Join matchmaking to find an opponent.
+- View your profile and game history.
+- Watch games as a spectator.
+
+### 4. `seeder` Utility
+
+To populate the `users.data` and `histories.data` files with test data (users, pre-recorded games), run:
 
 ```bash
 ./build/seeder
 ```
 
-## Contributeurs
+## Contributors
 
 - Antoine ARGAILLOT
 - Thibaut SCOTO DI SUOCCIO
 - Norman FRANÇOIS
-
